@@ -2,6 +2,8 @@
 
 **NTT DATA – IBM Quantum Hackathon 2026 · Qiskit Fall Fest Perú · Reto 5.1 Industria**
 
+<img width="1733" height="953" alt="image" src="https://github.com/user-attachments/assets/bb622714-d657-42ec-bb95-3f7837420630" />
+
 Asignación cuadrática (QAP) de la instancia `qap10` de MIPLIB: comparación de métodos
 clásicos con un enfoque cuántico-híbrido en Qiskit (QAOA sobre subproblemas + búsqueda de
 gran vecindario). Óptimo de referencia: **C\* = 340**.
