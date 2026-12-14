@@ -1,0 +1,10 @@
+# Versiones fijas de la imagen. requirements.txt sigue siendo el de los experimentos originales.
+qiskit==2.6.2
+qiskit-ibm-runtime==0.52.1
+numpy==2.4.4
+scipy==1.18.1
+fastapi==0.168.0
+uvicorn==0.56.0
+# Pruebas
+pytest==9.2.0
+httpx==0.29.0
