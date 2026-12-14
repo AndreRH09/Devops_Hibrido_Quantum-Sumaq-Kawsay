@@ -1,0 +1,288 @@
+openapi: 3.1.0
+info:
+  title: Quantum Sumaq Kawsay API
+  version: 1.0.0
+  description: >
+    Contrato de diseño. Al implementarse, la fuente única pasa a ser contracts/openapi.json en la raíz.
+security:
+  - proxySecret: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Servicio disponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /instances:
+    get:
+      operationId: listInstances
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      responses:
+        "200":
+          description: Instancias disponibles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Instance" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /jobs:
+    post:
+      operationId: createJob
+      description: Requiere el rol demo. Con target ibm exige además una autorización vigente; sin ella responde 403.
+      x-quantum:
+        source: src/qap/qaoa.py:qaoa_circuit
+        algorithm: QAOA / QAOA-LNS
+        simulator: { qubits: { n3: 9, n4: 16, qap10: 9 }, reps: 2 }
+        ibm: { qubits: 9, reps: 1, shots: 1024, maxExecutionSeconds: 30 }
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobRequest" }
+      responses:
+        "202":
+          description: Trabajo aceptado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409":
+          description: Ya hay un trabajo de hardware activo o se excedería la cuota
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Parámetros inválidos
+        "429": { $ref: "#/components/responses/Error" }
+        "503":
+          description: No se puede conocer el consumo de QPU
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      description: Requiere el rol demo.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/Role" }
+      responses:
+        "200":
+          description: Estado y resultado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /hardware/latest:
+    get:
+      operationId: getLatestHardwareResult
+      description: Último resultado real guardado. Requiere el rol demo.
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      responses:
+        "200":
+          description: Último resultado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /hardware/access:
+    get:
+      operationId: getHardwareAccess
+      description: Estado de la autorización. Disponible para ambos roles.
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      responses:
+        "200": { $ref: "#/components/responses/HardwareAccess" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: grantHardwareAccess
+      description: Autoriza el hardware por un tiempo y reemplaza la autorización anterior. Requiere el rol devops.
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HardwareAccessRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/HardwareAccess" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422":
+          description: Duración fuera de rango
+    delete:
+      operationId: revokeHardwareAccess
+      description: Revoca de inmediato y cancela el trabajo en cola. Es idempotente. Requiere el rol devops.
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      responses:
+        "200": { $ref: "#/components/responses/HardwareAccess" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /ops/status:
+    get:
+      operationId: getOpsStatus
+      description: Versión, despliegues, consumo de QPU y alertas. Requiere el rol devops.
+      parameters: [{ $ref: "#/components/parameters/Role" }]
+      responses:
+        "200":
+          description: Estado operativo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsStatus" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    proxySecret: { type: http, scheme: bearer }
+  parameters:
+    Role:
+      name: X-Role
+      in: header
+      required: true
+      description: Rol verificado por el servidor web. Solo es confiable junto al secreto.
+      schema: { type: string, enum: [demo, devops] }
+  responses:
+    Error:
+      description: Solicitud rechazada
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    HardwareAccess:
+      description: Estado de la autorización
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/HardwareAccess" }
+  schemas:
+    HardwareAccessRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        minutes: { type: integer, minimum: 5, maximum: 120, default: 30 }
+    HardwareAccess:
+      type: object
+      required: [active, granted_at, expires_at, revoked_at]
+      properties:
+        active: { type: boolean }
+        granted_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+    Error:
+      type: object
+      required: [detail]
+      properties: { detail: { type: string } }
+    Health:
+      type: object
+      required: [status, commit]
+      properties:
+        status: { type: string, enum: [ok] }
+        commit: { type: string }
+    Instance:
+      type: object
+      required: [id, n, optimum, flows, distances]
+      properties:
+        id: { $ref: "#/components/schemas/InstanceId" }
+        n: { type: integer }
+        optimum: { type: number }
+        flows: { type: array, items: { type: array, items: { type: number } } }
+        distances: { type: array, items: { type: array, items: { type: number } } }
+    InstanceId: { type: string, enum: [n3, n4, qap10] }
+    JobRequest:
+      type: object
+      additionalProperties: false
+      required: [instance, method]
+      properties:
+        instance: { $ref: "#/components/schemas/InstanceId" }
+        method: { type: string, enum: [hybrid, local_search, lns_exact] }
+        target: { type: string, enum: [simulator, ibm], default: simulator }
+        iterations: { type: integer, minimum: 1, maximum: 3000, default: 1000 }
+        shots: { type: integer, minimum: 128, maximum: 4096, default: 1024 }
+        seed: { type: integer, minimum: 0, maximum: 2147483647, default: 7 }
+    Job:
+      type: object
+      required: [id, request, status, created_at, provenance]
+      properties:
+        id: { type: string, format: uuid }
+        request: { $ref: "#/components/schemas/JobRequest" }
+        status: { type: string, enum: [queued, running, done, failed] }
+        progress: { type: [number, "null"], minimum: 0, maximum: 1 }
+        best_cost: { type: [number, "null"] }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        error: { type: [string, "null"] }
+        qpu_seconds: { type: [number, "null"] }
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        result:
+          anyOf:
+            - { $ref: "#/components/schemas/Result" }
+            - { type: "null" }
+    Provenance:
+      type: object
+      required: [commit, versions, backend, seed, shots]
+      properties:
+        commit: { type: string }
+        versions: { type: object, additionalProperties: { type: string } }
+        backend: { type: string }
+        ibm_job_id: { type: [string, "null"] }
+        seed: { type: integer }
+        shots: { type: integer }
+    Result:
+      type: object
+      required: [assignment, cost, gap_pct, seconds]
+      properties:
+        assignment:
+          type: [array, "null"]
+          items: { type: integer }
+          description: Posición = vuelo, valor = puerta. Nulo si no hubo muestras válidas.
+        cost: { type: [number, "null"] }
+        gap_pct: { type: [number, "null"] }
+        seconds: { type: number }
+        feasible_fraction: { type: [number, "null"] }
+        random_feasible_fraction: { type: [number, "null"] }
+    OpsStatus:
+      type: object
+      required: [commit, checked_at, active_jobs, deployments, qpu, alerts]
+      properties:
+        commit: { type: string }
+        checked_at: { type: string, format: date-time }
+        active_jobs: { type: integer }
+        deployments:
+          type: array
+          items:
+            type: object
+            required: [commit, at, status]
+            properties:
+              commit: { type: string }
+              at: { type: string, format: date-time }
+              status: { type: string, enum: [active, failed, rolled_back] }
+        qpu:
+          type: object
+          required: [consumed_s, reserved_s, alert_s, block_s, limit_s, checked_at]
+          properties:
+            consumed_s: { type: [number, "null"] }
+            reserved_s: { type: number }
+            alert_s: { type: number, const: 120 }
+            block_s: { type: number, const: 300 }
+            limit_s: { type: [number, "null"] }
+            checked_at: { type: [string, "null"], format: date-time }
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [created_at, threshold_s, value_s, source]
+            properties:
+              created_at: { type: string, format: date-time }
+              threshold_s: { type: number }
+              value_s: { type: number }
+              source: { type: string, enum: [live, test] }
