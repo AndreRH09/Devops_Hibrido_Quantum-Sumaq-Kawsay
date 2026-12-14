@@ -1,0 +1,113 @@
+import time
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import app
+from api.store import Store
+
+N3 = {"instance": "n3", "method": "hybrid"}
+
+
+def wait(client, headers, job_id, seconds=60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        job = client.get(f"/jobs/{job_id}", headers=headers).json()
+        if job["status"] in ("done", "failed"):
+            return job
+        time.sleep(0.1)
+    raise AssertionError("el trabajo no terminó")
+
+
+def test_requires_secret_to_start(monkeypatch, tmp_path):
+    monkeypatch.delenv("API_SECRET", raising=False)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    with pytest.raises(RuntimeError), TestClient(app):
+        pass
+
+
+def test_health_is_public(client):
+    assert client.get("/health").json()["status"] == "ok"
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Role": "demo"}, {"Authorization": "Bearer otro", "X-Role": "demo"}])
+def test_rejects_without_secret(client, headers):
+    assert client.post("/jobs", json=N3, headers=headers).status_code == 401
+    assert client.get("/instances", headers=headers).status_code == 401
+    assert client.get(f"/jobs/{uuid.uuid4()}", headers=headers).status_code == 401
+
+
+def test_rejects_wrong_role(client, demo, devops):
+    assert client.post("/jobs", json=N3, headers=devops).status_code == 403
+    assert client.post("/jobs", json=N3, headers={**demo, "X-Role": "admin"}).status_code == 403
+    assert client.get("/instances", headers={"Authorization": demo["Authorization"]}).status_code == 403
+
+
+@pytest.mark.parametrize("bad", [
+    {"iterations": 0}, {"iterations": 3001}, {"shots": 127}, {"shots": 4097}, {"seed": -1}, {"seed": 2147483648},
+    {"instance": "n5"}, {"method": "otro"}, {"extra": 1}, {"target": "ibm", "instance": "n4"},
+])
+def test_rejects_out_of_range(client, demo, bad):
+    assert client.post("/jobs", json={**N3, **bad}, headers=demo).status_code == 422
+
+
+def test_hardware_is_denied_by_default(client, demo):
+    assert client.post("/jobs", json={**N3, "target": "ibm"}, headers=demo).status_code == 403
+
+
+def test_unknown_job(client, demo):
+    assert client.get(f"/jobs/{uuid.uuid4()}", headers=demo).status_code == 404
+
+
+def test_instances(client, demo):
+    assert {i["id"]: i["optimum"] for i in client.get("/instances", headers=demo).json()} == {
+        "n3": 24, "n4": 32, "qap10": 340}
+
+
+def test_n3_runs_end_to_end(client, demo):
+    created = client.post("/jobs", json=N3, headers=demo)
+    assert created.status_code == 202
+    job = wait(client, demo, created.json()["id"])
+    assert (job["status"], job["result"]["cost"], job["progress"]) == ("done", 24, 1)
+    assert job["provenance"]["seed"] == 7 and job["provenance"]["versions"]["qiskit"]
+
+
+def test_progress_is_reported(client, demo):
+    body = {"instance": "qap10", "method": "hybrid", "iterations": 400}
+    job_id = client.post("/jobs", json=body, headers=demo).json()["id"]
+    seen = set()
+    for _ in range(600):
+        job = client.get(f"/jobs/{job_id}", headers=demo).json()
+        if job["status"] in ("done", "failed"):
+            break
+        if job["progress"]:
+            seen.add(job["progress"])
+        time.sleep(0.05)
+    assert job["status"] == "done" and any(0 < p < 1 for p in seen)
+
+
+def test_full_queue_is_rejected(client, demo):
+    slow = {"instance": "qap10", "method": "hybrid", "iterations": 3000}
+    codes = [client.post("/jobs", json=slow, headers=demo).status_code for _ in range(7)]
+    assert codes == [202] * 6 + [429]
+
+
+def test_shutdown_is_reported_as_restart(monkeypatch, tmp_path, demo):
+    monkeypatch.setenv("API_SECRET", "secreto-de-prueba")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    with TestClient(app) as c:
+        slow = {"instance": "qap10", "method": "hybrid", "iterations": 3000}
+        job_id = c.post("/jobs", json=slow, headers=demo).json()["id"]
+        time.sleep(1)
+    with TestClient(app) as c:
+        job = c.get(f"/jobs/{job_id}", headers=demo).json()
+    assert job["status"] == "failed" and "reinició" in job["error"]
+
+
+def test_restart_fails_interrupted_jobs(tmp_path):
+    store = Store(tmp_path / "qsk.db")
+    job = store.enqueue({**N3, "target": "simulator", "iterations": 1, "shots": 128, "seed": 1}, {})
+    store.claim_next()
+    Store(tmp_path / "qsk.db").fail_interrupted()
+    assert store.get(job["id"])["status"] == "failed"

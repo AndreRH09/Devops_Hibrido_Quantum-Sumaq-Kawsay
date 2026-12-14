@@ -1,0 +1,10 @@
+*
+!api/
+!src/
+!data/
+!results/*.json
+!contracts/
+!tests/
+!pytest.ini
+!requirements-api.txt
+**/__pycache__/
