@@ -1,0 +1,227 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Quantum Sumaq Kawsay: una instancia EC2 con la API y HTTPS, despliegue desde GitHub Actions
+  sin claves permanentes, alertas y presupuesto. Solo us-east-2.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  AlertEmail:
+    Type: String
+    NoEcho: true
+    AllowedPattern: "[^@ ]+@[^@ ]+"
+    Description: Correo para alertas de gasto y de QPU. No se guarda en el repositorio.
+  GitHubRepo:
+    Type: String
+    Default: AndreRH09/Devops_Hibrido_Quantum-Sumaq-Kawsay
+  GitHubSubject:
+    Type: String
+    Default: repo:AndreRH09@91095214/Devops_Hibrido_Quantum-Sumaq-Kawsay@1494296007:ref:refs/heads/main
+    Description: Identidad OIDC con formato inmutable (gh api repos/OWNER/REPO/actions/oidc/customization/sub).
+  Image:
+    Type: String
+    Default: ghcr.io/andrerh09/qsk-api
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-0e46f1bab509edbe1
+    Description: Amazon Linux 2023 x86_64 en us-east-2. Cambiarla reemplaza la instancia y borra sus datos.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 25
+
+Rules:
+  OnlyOhio:
+    Assertions:
+      - Assert: !Equals [!Ref AWS::Region, us-east-2]
+        AssertDescription: La organización solo permite us-east-2.
+
+Resources:
+  Budget:
+    Type: AWS::Budgets::Budget
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Mide el gasto antes de aplicar créditos; con ellos incluidos, la alerta nunca sonaría.
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-mensual"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Sumaq Kawsay
+
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Servidor web público; Vercel no publica IP fijas. El acceso se controla con el secreto de la API.
+        must: No abrir el puerto 22 ni el 8000. La administración es por SSM.
+    Properties:
+      GroupDescription: HTTPS publico; HTTP solo para el certificado y redirigir
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Validacion ACME y redireccion }
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: qsk
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/qsk/*"
+              # La política administrada permite leer cualquier parámetro; la cuenta guarda los de otros proyectos
+              - Effect: Deny
+                Action: ["ssm:GetParameter", "ssm:GetParameters"]
+                NotResource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/qsk/*"
+              - { Effect: Allow, Action: sns:Publish, Resource: !Ref AlertTopic }
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: Budget
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Los datos de la demo viven en el disco raíz; no hay copias de seguridad.
+        must: Cambiar AmiId o UserData reinicia o reemplaza la instancia. No hacerlo cerca de la presentación.
+    CreationPolicy:
+      ResourceSignal: { Count: 1, Timeout: PT10M }
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: t3.small
+      CreditSpecification: { CPUCredits: standard }
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt SecurityGroup.GroupId]
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 2 # el contenedor publica la alerta en SNS con el rol de la instancia
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          trap '/opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource Instance --region ${AWS::Region}' EXIT
+          dnf install -y docker tar
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          cd /usr/local/lib/docker/cli-plugins
+          curl -fsSL --retry 3 -o docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+          echo "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359  docker-compose" | sha256sum -c
+          chmod +x docker-compose
+          systemctl enable --now docker
+          docker compose version
+
+  Ip:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+
+  IpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Ip.AllocationId
+      InstanceId: !Ref Instance
+
+  DeployDocument:
+    Type: AWS::SSM::Document
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: GitHub solo puede pedir "despliega este commit", no ejecutar comandos arbitrarios en el servidor.
+    Properties:
+      DocumentType: Command
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: "2.2"
+        description: Despliega un commit y restaura el anterior si falla
+        parameters:
+          Commit: { type: String, allowedPattern: "^[0-9a-f]{40}$" }
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: "480"
+              runCommand:
+                - set -eu
+                - mkdir -p /opt/qsk && cd /opt/qsk
+                - !Sub "curl -fsSL --retry 3 https://codeload.github.com/${GitHubRepo}/tar.gz/{{ Commit }} | tar xz --strip-components=2 --wildcards '*/deploy/*'"
+                - !Sub "export AWS_REGION=${AWS::Region} IMAGE=${Image}"
+                - !Sub
+                  - "export SITE_HOST=${Host}.sslip.io"
+                  - Host: !Join ["-", !Split [".", !GetAtt Ip.PublicIp]]
+                - bash deploy.sh {{ Commit }}
+
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHubOidc }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${DeployDocument}"
+              # GetCommandInvocation no admite permisos por recurso
+              - { Effect: Allow, Action: ssm:GetCommandInvocation, Resource: "*" }
+
+Outputs:
+  InstanceId: { Value: !Ref Instance }
+  DeployDocument: { Value: !Ref DeployDocument }
+  DeployRoleArn: { Value: !GetAtt DeployRole.Arn }
+  AlertTopicArn: { Value: !Ref AlertTopic }
+  ApiUrl:
+    Value: !Sub
+      - "https://${Host}.sslip.io"
+      - Host: !Join ["-", !Split [".", !GetAtt Ip.PublicIp]]
