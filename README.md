@@ -2,6 +2,32 @@
 
 **NTT DATA – IBM Quantum Hackathon 2026 · Qiskit Fall Fest Perú · Reto 5.1 Industria**
 
+> **Este repositorio es un fork** de [LeandroES/Quantum-Sumaq-Kawsay](https://github.com/LeandroES/Quantum-Sumaq-Kawsay),
+> publicado con licencia MIT (ver [LICENSE](LICENSE)). El solver, los datos, los scripts y los resultados son obra del
+> equipo **Quantum Sumaq Kawsay**: Leandro Igor Estrada Santos, Luis Esteban Vega Benitez, Rafael Fernando
+> Zaferson Ortiz y Victor Javier Aragón Lobon.
+>
+> **Todos los resultados provienen de simulaciones en Qiskit** (`Statevector` / `StatevectorSampler`), no de
+> hardware cuántico real.
+
+### Qué agrega este fork
+
+El fork lo usa como caso de estudio de DevOps para aplicaciones híbridas clásico-cuánticas. `src/qap/` no se modifica;
+se agrega encima:
+
+| Agregado | Dónde |
+|---|---|
+| Pruebas automatizadas (cuánticas, del solver, de la API y del contrato) | `tests/` |
+| API REST en contenedor y contrato OpenAPI | `api/`, `Dockerfile`, `contracts/openapi.json` |
+| CI que bloquea los pull requests si fallan las pruebas | `.github/workflows/ci.yml` |
+| Interfaz web con acceso por rol (usuario final y administrador DevOps) | `web/` |
+| Despliegue en AWS con rollback automático | `deploy/` |
+| Especificación (Spec Kit) | `specs/`, `.specify/` |
+
+Todo lo que sigue es el README original del equipo.
+
+---
+
 <img width="1733" height="953" alt="image" src="https://github.com/user-attachments/assets/bb622714-d657-42ec-bb95-3f7837420630" />
 
 Asignación cuadrática (QAP) de la instancia `qap10` de MIPLIB: comparación de métodos
