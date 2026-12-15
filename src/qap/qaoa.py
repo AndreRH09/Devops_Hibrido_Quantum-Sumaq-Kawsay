@@ -19,6 +19,9 @@ from qiskit.quantum_info import SparsePauliOp, Statevector
 
 from .qubo import QUBO
 
+# Poda: se omiten los términos con |coef| < PODA × el mayor |coef| (menos puertas de dos qubits)
+PODA = 0.05
+
 
 def qaoa_circuit(H: SparsePauliOp, reps: int) -> QuantumCircuit:
     """Circuito QAOA explícito: |+>^n, capas exp(-i γ H) (RZ/RZZ) y mezclador RX(2β).
@@ -37,6 +40,8 @@ def qaoa_circuit(H: SparsePauliOp, reps: int) -> QuantumCircuit:
         zs = [n - 1 - i for i, ch in enumerate(label) if ch == "Z"]
         if zs:
             terms.append((zs, float(np.real(coeff))))
+    cmax = max(abs(c) for _, c in terms)
+    terms = [(zs, c) for zs, c in terms if abs(c) >= PODA * cmax]
     for r in range(reps):
         for zs, c in terms:
             if len(zs) == 1:
