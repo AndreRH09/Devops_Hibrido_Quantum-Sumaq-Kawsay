@@ -20,7 +20,7 @@ from qiskit.quantum_info import SparsePauliOp, Statevector
 from .qubo import QUBO
 
 # Poda: se omiten los términos con |coef| < PODA × el mayor |coef| (menos puertas de dos qubits)
-PODA = 0.05
+PODA = 0.5
 
 
 def qaoa_circuit(H: SparsePauliOp, reps: int) -> QuantumCircuit:
