@@ -139,3 +139,7 @@ details[open] > :not(summary) { animation: rise 300ms var(--in); margin-top: 0.3
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
 }
+
+/* Crédito del fork: visible en todas las vistas, también en el ingreso */
+.credit { position: sticky; bottom: 0; padding: 0.5rem 1rem; background: var(--panel); border-top: 1px solid var(--line); font-size: 0.8125rem; color: var(--ink-2); text-align: center; text-wrap: balance; }
+.credit a { color: inherit; font-weight: 700; }
