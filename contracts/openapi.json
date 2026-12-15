@@ -295,10 +295,140 @@
           }
         }
       }
+    },
+    "/ops/status": {
+      "get": {
+        "summary": "Ops Status",
+        "description": "Versión, despliegues, consumo de QPU y alertas. Requiere el rol devops.",
+        "operationId": "getOpsStatus",
+        "security": [
+          {
+            "proxySecret": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "demo o devops. Solo es confiable junto al secreto.",
+              "default": "",
+              "title": "X-Role"
+            },
+            "description": "demo o devops. Solo es confiable junto al secreto."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlertOut": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "threshold_s": {
+            "type": "number",
+            "title": "Threshold S"
+          },
+          "value_s": {
+            "type": "number",
+            "title": "Value S"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "test"
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "threshold_s",
+          "value_s",
+          "source"
+        ],
+        "title": "AlertOut"
+      },
+      "Deployment": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "failed",
+              "rolled_back"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "at",
+          "status"
+        ],
+        "title": "Deployment"
+      },
       "Error": {
         "properties": {
           "detail": {
@@ -573,6 +703,50 @@
         ],
         "title": "JobRequest"
       },
+      "OpsStatus": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "active_jobs": {
+            "type": "integer",
+            "title": "Active Jobs"
+          },
+          "deployments": {
+            "items": {
+              "$ref": "#/components/schemas/Deployment"
+            },
+            "type": "array",
+            "title": "Deployments"
+          },
+          "qpu": {
+            "$ref": "#/components/schemas/Qpu"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertOut"
+            },
+            "type": "array",
+            "title": "Alerts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "checked_at",
+          "active_jobs",
+          "deployments",
+          "qpu",
+          "alerts"
+        ],
+        "title": "OpsStatus"
+      },
       "Provenance": {
         "properties": {
           "commit": {
@@ -619,6 +793,68 @@
           "shots"
         ],
         "title": "Provenance"
+      },
+      "Qpu": {
+        "properties": {
+          "consumed_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumed S"
+          },
+          "reserved_s": {
+            "type": "number",
+            "title": "Reserved S"
+          },
+          "alert_s": {
+            "type": "integer",
+            "const": 120,
+            "title": "Alert S",
+            "default": 120
+          },
+          "block_s": {
+            "type": "integer",
+            "const": 300,
+            "title": "Block S",
+            "default": 300
+          },
+          "limit_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit S"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consumed_s",
+          "reserved_s",
+          "limit_s",
+          "checked_at"
+        ],
+        "title": "Qpu"
       },
       "Result": {
         "properties": {
