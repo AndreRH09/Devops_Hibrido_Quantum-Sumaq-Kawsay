@@ -61,12 +61,12 @@ resultado clásico.
 
 - [x] T012 [US1] Agregar a `api/main.py` `GET /instances`, `POST /jobs` (solo `simulator`; responder `403` a `ibm` hasta T034) y `GET /jobs/{id}` según `contracts/openapi.yaml`, con procedencia completa (FR-014)
 - [x] T013 [US1] Exportar el contrato con `python -m api.main` a `contracts/openapi.json` y crear `tests/test_contract.py`, que falla si el archivo difiere de la API
-- [ ] T014 [P] [US1] Crear la aplicación Next.js 16 en `web/` con TypeScript, `robots` en `noindex` y tipos generados desde `contracts/openapi.json` en `web/lib/api-types.ts`
-- [ ] T015 [US1] Implementar sesión en `web/lib/session.ts` y `web/app/login/page.tsx`: cuentas `demo` y `devops` con hash `scrypt` en variables de entorno, cookie firmada `HttpOnly`, `Secure`, `SameSite=Lax`, y comparación en tiempo constante, todo con `node:crypto`
-- [ ] T016 [US1] Implementar el proxy en `web/app/api/[...path]/route.ts`: valida la sesión en cada solicitud, admite solo las rutas del contrato, agrega el secreto y el rol desde el servidor y nunca acepta `X-Role` del navegador
-- [ ] T017 [US1] Implementar `web/app/demo/page.tsx` con la skill `/design-with-taste`: elegir instancia, método e iteraciones; mostrar estado y avance; conservar el trabajo en la URL al recargar; mostrar asignación vuelo → puerta, costo, gap, tiempo, origen y procedencia
-- [ ] T018 [US1] Agregar a `web/app/demo/page.tsx` la comparación lado a lado del híbrido con un método clásico, con la nota de que no hay ventaja cuántica
-- [ ] T019 [US1] Validar en local los escenarios 1, 2, 3, 5 y 9 de `specs/001-hybrid-qap-demo/quickstart.md`. 📸
+- [x] T014 [P] [US1] Crear la aplicación Next.js 16 en `web/` con TypeScript, `robots` en `noindex` y tipos generados desde `contracts/openapi.json` en `web/lib/api-types.ts`
+- [x] T015 [US1] Implementar sesión en `web/lib/session.ts` y `web/app/login/page.tsx`: cuentas `demo` y `devops` con hash `scrypt` en variables de entorno, cookie firmada `HttpOnly`, `Secure`, `SameSite=Lax`, y comparación en tiempo constante, todo con `node:crypto`
+- [x] T016 [US1] Implementar el proxy en `web/app/api/[...path]/route.ts`: valida la sesión en cada solicitud, admite solo las rutas del contrato, agrega el secreto y el rol desde el servidor y nunca acepta `X-Role` del navegador
+- [x] T017 [US1] Implementar `web/app/demo/page.tsx` con la skill `/design-with-taste`: elegir instancia, método e iteraciones; mostrar estado y avance; conservar el trabajo en la URL al recargar; mostrar asignación vuelo → puerta, costo, gap, tiempo, origen y procedencia
+- [x] T018 [US1] Agregar a `web/app/demo/page.tsx` la comparación lado a lado del híbrido con un método clásico, con la nota de que no hay ventaja cuántica
+- [x] T019 [US1] Validar en local los escenarios 1, 2, 3, 5 y 9 de `specs/001-hybrid-qap-demo/quickstart.md`. 📸
 
 **Checkpoint**: la demo funciona completa en local. Sirve de respaldo si falla la nube.
 
@@ -81,7 +81,7 @@ con `/health`; con `demo`, el panel se rechaza.
 
 ### Integración y despliegue
 
-- [ ] T020 [P] [US2] Crear `.github/workflows/ci.yml` para PR y `main`: pytest, contrato con `oasdiff`, build de `web/` y build de la imagen; objetivo < 5 min (SC-009)
+- [x] T020 [P] [US2] Crear `.github/workflows/ci.yml` para PR y `main`: pytest, contrato con `oasdiff`, build de `web/` y build de la imagen; objetivo < 5 min (SC-009)
 - [ ] T021 [P] [US2] Crear `deploy/stack.yaml` (CloudFormation): presupuesto creado antes que la instancia, EC2 `t3.small` con Amazon Linux 2023, IMDSv2 y créditos `standard`, IP elástica, grupo de seguridad con solo 80 y 443, perfil de instancia con SSM y lectura de `/qsk/*`, SNS y rol OIDC limitado a la rama `main` de este repositorio y a esta instancia
 - [ ] T022 [P] [US2] Crear `deploy/compose.yaml` y `deploy/Caddyfile`: API sin puerto público, volumen de datos y HTTPS en `<ip>.sslip.io`
 - [ ] T023 [US2] Crear `deploy/deploy.sh`: descarga la imagen por SHA, lee `/qsk/*`, levanta la versión, comprueba `/health` y un cálculo N=3, restaura la anterior si falla y registra `active`, `failed` o `rolled_back` en `deployments.jsonl`
