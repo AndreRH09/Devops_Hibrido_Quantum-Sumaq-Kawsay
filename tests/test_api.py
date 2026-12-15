@@ -11,6 +11,7 @@ from api.store import Store
 
 N3 = {"instance": "n3", "method": "hybrid"}
 M3 = [[0, 1, 2], [1, 0, 3], [2, 3, 0]]
+CUSTOM = {"method": "hybrid", "flows": M3, "distances": M3}
 
 
 def wait(client, headers, job_id, seconds=60):
@@ -37,12 +38,14 @@ def test_health_is_public(client):
 @pytest.mark.parametrize("headers", [{}, {"X-Role": "demo"}, {"Authorization": "Bearer otro", "X-Role": "demo"}])
 def test_rejects_without_secret(client, headers):
     assert client.post("/jobs", json=N3, headers=headers).status_code == 401
+    assert client.post("/custom-jobs", json=CUSTOM, headers=headers).status_code == 401
     assert client.get("/instances", headers=headers).status_code == 401
     assert client.get(f"/jobs/{uuid.uuid4()}", headers=headers).status_code == 401
 
 
 def test_rejects_wrong_role(client, demo, devops):
     assert client.post("/jobs", json=N3, headers=devops).status_code == 403
+    assert client.post("/custom-jobs", json=CUSTOM, headers=devops).status_code == 403
     assert client.post("/jobs", json=N3, headers={**demo, "X-Role": "admin"}).status_code == 403
     assert client.get("/instances", headers={"Authorization": demo["Authorization"]}).status_code == 403
 
@@ -56,28 +59,33 @@ def test_rejects_out_of_range(client, demo, bad):
 
 
 @pytest.mark.parametrize("bad", [
-    {"instance": "custom"}, {"instance": "custom", "flows": M3}, {"flows": M3, "distances": M3},
-    {"instance": "custom", "flows": [[0, 1], [1, 0]], "distances": [[0, 1], [1, 0]]},
-    {"instance": "custom", "flows": [[0] * 11] * 11, "distances": [[0] * 11] * 11},
-    {"instance": "custom", "flows": [[0, 1, 2], [1, 0, 3], [2, 3]], "distances": M3},
-    {"instance": "custom", "flows": M3, "distances": [[0] * 4] * 4},
-    {"instance": "custom", "flows": [[0, 1, 2], [9, 0, 3], [2, 3, 0]], "distances": M3},
-    {"instance": "custom", "flows": [[1, 1, 2], [1, 0, 3], [2, 3, 0]], "distances": M3},
-    {"instance": "custom", "flows": [[0, -1, 2], [-1, 0, 3], [2, 3, 0]], "distances": M3},
-    {"instance": "custom", "flows": [[0, 1001, 2], [1001, 0, 3], [2, 3, 0]], "distances": M3},
-    {"instance": "custom", "flows": M3, "distances": M3, "target": "ibm"},
+    {"flows": None}, {"flows": [[0, 1], [1, 0]], "distances": [[0, 1], [1, 0]]},
+    {"flows": [[0] * 11] * 11, "distances": [[0] * 11] * 11}, {"flows": [[0, 1, 2], [1, 0, 3], [2, 3]]},
+    {"distances": [[0] * 4] * 4}, {"flows": [[0, 1, 2], [9, 0, 3], [2, 3, 0]]},
+    {"flows": [[1, 1, 2], [1, 0, 3], [2, 3, 0]]}, {"flows": [[0, -1, 2], [-1, 0, 3], [2, 3, 0]]},
+    {"flows": [[0, 1001, 2], [1001, 0, 3], [2, 3, 0]]}, {"target": "ibm"}, {"instance": "n3"},
 ])
 def test_rejects_invalid_matrices(client, demo, bad):
-    assert client.post("/jobs", json={**N3, **bad}, headers=demo).status_code == 422
+    assert client.post("/custom-jobs", json={**CUSTOM, **bad}, headers=demo).status_code == 422
 
 
 def test_custom_matrices_run_end_to_end(client, demo):
     qap = load_instance("n3")
-    body = {**N3, "instance": "custom", "flows": qap.F.tolist(), "distances": qap.D.tolist()}
-    job = wait(client, demo, client.post("/jobs", json=body, headers=demo).json()["id"])
+    body = {**CUSTOM, "flows": qap.F.tolist(), "distances": qap.D.tolist()}
+    created = client.post("/custom-jobs", json=body, headers=demo)
+    assert created.status_code == 202
+    job_id = created.json()["id"]
+    end = time.monotonic() + 60
+    while (job := client.get(f"/custom-jobs/{job_id}", headers=demo).json())["status"] not in ("done", "failed"):
+        assert time.monotonic() < end, "el trabajo no terminó"
+        time.sleep(0.1)
     assert (job["status"], job["result"]["cost"], job["result"]["optimum"], job["result"]["gap_pct"]) == (
         "done", 24, 24, 0)
     assert (job["request"]["flows"], job["request"]["distances"]) == (body["flows"], body["distances"])
+    # /jobs conserva su contrato: no devuelve trabajos de matrices propias, ni /custom-jobs los incluidos
+    assert client.get(f"/jobs/{job_id}", headers=demo).status_code == 404
+    builtin = client.post("/jobs", json=N3, headers=demo).json()["id"]
+    assert client.get(f"/custom-jobs/{builtin}", headers=demo).status_code == 404
 
 
 def test_hardware_is_denied_by_default(client, demo):

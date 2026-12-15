@@ -1,8 +1,18 @@
 import type { components } from "./api-types";
 
-export type Job = components["schemas"]["Job"];
-export type Instance = components["schemas"]["Instance"];
-export type JobRequest = Pick<Job["request"], "instance" | "method"> & Partial<Job["request"]>;
+type S = components["schemas"];
+/** Trabajo de /jobs o de /custom-jobs (matrices propias), con la solicitud en una sola forma. */
+export type Job = Omit<S["Job"], "request"> & {
+  request: Omit<S["JobRequest"], "instance"> & { instance: S["JobRequest"]["instance"] | "custom" }
+    & Partial<Pick<S["CustomJobRequest"], "flows" | "distances">>;
+};
+export type CustomJob = S["CustomJob"];
+export type Instance = S["Instance"];
+export type JobRequest = Pick<S["JobRequest"], "instance" | "method"> & Partial<S["JobRequest"]>;
+export type CustomJobRequest = Pick<S["CustomJobRequest"], "method" | "flows" | "distances"> & Partial<S["CustomJobRequest"]>;
+
+/** Un trabajo de matrices propias con la forma de los de /jobs: siempre en simulador. */
+export const fromCustom = (job: CustomJob): Job => ({ ...job, request: { ...job.request, instance: "custom", target: "simulator" } });
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {

@@ -60,7 +60,6 @@ con negativos o fuera de tamaño; todas se rechazan sin crear trabajo.
 - **Encabezados o texto:** una celda no numérica se rechaza indicando fila y columna.
 - **Decimales:** se rechazan; las instancias del reto son enteras.
 - **Matrices propias en hardware:** se rechazan; el hardware sigue limitado a la instancia N=3 incluida.
-- **Matrices en una instancia incluida:** se rechazan para no mezclar datos.
 - **Óptimo desconocido:** no ocurre; con N ≤ 10 el óptimo exacto se calcula por fuerza bruta (10! en ~3 s).
 
 ## Requirements *(mandatory)*

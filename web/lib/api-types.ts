@@ -72,6 +72,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/custom-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Custom Job
+         * @description Ejecuta sobre matrices propias en simulador. Híbrido: QAOA directo (N² qubits) si N ≤ 4 y QAOA-LNS (9 qubits) si N ≥ 5. El gap se mide contra el óptimo por fuerza bruta.
+         */
+        post: operations["createCustomJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Custom Job */
+        get: operations["getCustomJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/status": {
         parameters: {
             query?: never;
@@ -112,6 +149,76 @@ export interface components {
              * @enum {string}
              */
             source: "live" | "test";
+        };
+        /** CustomJob */
+        CustomJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            request: components["schemas"]["CustomJobRequest"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed";
+            /** Progress */
+            progress?: number | null;
+            /** Best Cost */
+            best_cost?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Qpu Seconds */
+            qpu_seconds?: number | null;
+            provenance: components["schemas"]["Provenance"];
+            result?: components["schemas"]["Result"] | null;
+        };
+        /**
+         * CustomJobRequest
+         * @description Matrices propias. Solo en simulador: el hardware admite únicamente la instancia n3 incluida.
+         */
+        CustomJobRequest: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "hybrid" | "local_search" | "lns_exact";
+            /**
+             * Iterations
+             * @description Solo se usa en los métodos LNS
+             * @default 1000
+             */
+            iterations: number;
+            /**
+             * Shots
+             * @default 1024
+             */
+            shots: number;
+            /**
+             * Seed
+             * @default 7
+             */
+            seed: number;
+            /**
+             * Flows
+             * @description Flujos entre vuelos, N×N
+             */
+            flows: number[][];
+            /**
+             * Distances
+             * @description Distancias entre puertas, N×N
+             */
+            distances: number[][];
         };
         /** Deployment */
         Deployment: {
@@ -204,7 +311,7 @@ export interface components {
              * Instance
              * @enum {string}
              */
-            instance: "n3" | "n4" | "qap10" | "custom";
+            instance: "n3" | "n4" | "qap10";
             /**
              * Method
              * @enum {string}
@@ -232,16 +339,6 @@ export interface components {
              * @default 7
              */
             seed: number;
-            /**
-             * Flows
-             * @description Solo con instance=custom: flujos entre vuelos, N×N
-             */
-            flows?: number[][] | null;
-            /**
-             * Distances
-             * @description Solo con instance=custom: distancias entre puertas, N×N
-             */
-            distances?: number[][] | null;
         };
         /** OpsStatus */
         OpsStatus: {
@@ -313,7 +410,7 @@ export interface components {
             gap_pct: number | null;
             /**
              * Optimum
-             * @description Óptimo de referencia del gap; por fuerza bruta en instance=custom
+             * @description Óptimo de referencia del gap; por fuerza bruta con matrices propias
              */
             optimum?: number | null;
             /** Seconds */
@@ -508,6 +605,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createCustomJob: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description demo o devops. Solo es confiable junto al secreto. */
+                "x-role"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomJobRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomJob"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCustomJob: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description demo o devops. Solo es confiable junto al secreto. */
+                "x-role"?: string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomJob"];
                 };
             };
             /** @description Unauthorized */

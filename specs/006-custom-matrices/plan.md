@@ -6,9 +6,13 @@
 
 ## Summary
 
-`POST /jobs` acepta `instance: "custom"` con `flows` y `distances`. La API valida las matrices, las guarda con el
-trabajo y el subproceso del solver construye el QAP con ellas; el óptimo de referencia se obtiene por fuerza bruta. La
-vista `demo` agrega la opción "Propias" con un campo por matriz para pegar o subir un CSV.
+Rutas nuevas `POST /custom-jobs` y `GET /custom-jobs/{id}` reciben y devuelven `flows` y `distances`. La API valida
+las matrices, las guarda con el trabajo y el subproceso del solver construye el QAP con ellas; el óptimo de referencia
+se obtiene por fuerza bruta. La vista `demo` agrega la opción "Propias" con un campo por matriz para pegar o subir un
+CSV.
+
+`/jobs` no cambia: su respuesta repite la solicitud con `additionalProperties: false`, así que agregarle campos o el
+valor `custom` es una ruptura para `oasdiff` (6 errores en la primera versión de este PR).
 
 ## Technical Context
 
@@ -26,9 +30,9 @@ porque SQLite no permite cambiar el `CHECK` de `instance`
 | Principio | Cumple | Cómo |
 |---|---|---|
 | I. Núcleo intacto | ✅ | `src/qap/` sin cambios: se usan `QAP` y `brute_force` existentes |
-| II. Contrato único | ✅ | Solo se agregan campos opcionales y un valor de enum en la solicitud; `oasdiff` en CI |
+| II. Contrato único | ✅ | Solo se agregan rutas, esquemas y `Result.optimum` (opcional); `/jobs` intacto; `oasdiff` en CI |
 | III. Gates | ✅ | Pruebas nuevas de validación, ejecución y migración |
-| IV. Cuota de QPU | ✅ | `custom` no admite `target=ibm` |
+| IV. Cuota de QPU | ✅ | `/custom-jobs` no tiene `target`: siempre simulador |
 | V. Honestidad | ✅ | El resultado indica el óptimo de referencia usado |
 | VI. Secretos | ✅ | Sin cambios |
 | VII. Simplicidad | ✅ | Sin tablas ni servicios nuevos; las matrices viven en el trabajo |
@@ -37,13 +41,13 @@ porque SQLite no permite cambiar el `CHECK` de `instance`
 
 | Pieza | Cambio |
 |---|---|
-| `api/main.py` | `JobRequest.instance` admite `custom`; `flows` y `distances` opcionales (N×N, 3–10, enteros 0–1000) con validación de forma, simetría y diagonal; `Result.optimum` |
+| `api/main.py` | `CustomJobRequest` (N×N, 3–10, enteros 0–1000, forma, simetría y diagonal), `CustomJob`, `POST /custom-jobs`, `GET /custom-jobs/{id}`; `GET /jobs/{id}` responde `404` a un trabajo propio; `Result.optimum` |
 | `api/store.py` | Columnas `flows` y `distances`; reconstrucción de `job` si su `CHECK` no admite `custom` |
 | `api/worker.py` | Pasa las matrices al subproceso |
 | `api/run_solver.py` | QAP desde las matrices y óptimo por `brute_force`; QAOA directo si N ≤ 4, QAOA-LNS si N ≥ 5 |
 | `contracts/openapi.json`, `web/lib/api-types.ts` | Regenerados |
 | `web/app/demo/Demo.tsx` | Opción "Propias", campos F y D con carga de CSV, plano con las matrices del usuario |
-| `web/lib/api.ts` | Muestra la causa de un `422` de validación |
+| `web/lib/api.ts`, `web/lib/routes.ts` | Tipos de `/custom-jobs`, rutas permitidas al rol `demo` y causa de un `422` |
 
 ## Complexity Tracking
 

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Instance, type Job, type JobRequest } from "@/lib/api";
+import { api, ApiError, fromCustom, type CustomJob, type CustomJobRequest, type Instance, type Job, type JobRequest }
+  from "@/lib/api";
 import Num from "./Num";
 import TerminalMap from "./TerminalMap";
 
@@ -37,7 +38,7 @@ function parseMatrix(text: string, name: string): number[][] {
   return rows;
 }
 
-function useJob(id: string | null) {
+function useJob(id: string | null, custom: boolean) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -46,7 +47,7 @@ function useJob(id: string | null) {
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     (async function poll() {
       try {
-        const next = await api<Job>(`jobs/${id}`);
+        const next = custom ? fromCustom(await api<CustomJob>(`custom-jobs/${id}`)) : await api<Job>(`jobs/${id}`);
         if (stopped) return;
         setJob(next);
         setError(null);
@@ -59,7 +60,7 @@ function useJob(id: string | null) {
       }
     })();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [id]);
+  }, [id, custom]);
   return { job: job?.id === id ? job : null, error };
 }
 
@@ -76,10 +77,10 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
   const [error, setError] = useState<string | null>(null);
   const stage = useRef<HTMLElement>(null);
 
-  const hybrid = useJob(ids.hybrid), classic = useJob(ids.classic);
+  const custom = instanceId === "custom";
+  const hybrid = useJob(ids.hybrid, custom), classic = useJob(ids.classic, custom);
   const jobs = { hybrid, classic };
   const shown = jobs[view].job;
-  const custom = instanceId === "custom";
   const parsed = useMemo((): Matrices | Error => {
     try {
       return { flows: parseMatrix(text.flows, "F"), distances: parseMatrix(text.distances, "D") };
@@ -124,10 +125,10 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
     setSending(true);
     setError(null);
     try {
-      const job = await api<Job>("jobs", {
-        instance: custom ? "custom" : instance.id, method: chosen, iterations, seed, ...matrices,
-      } satisfies JobRequest);
-      setIds((current) => ({ ...current, [slot]: job.id }));
+      const { id } = matrices
+        ? await api<CustomJob>("custom-jobs", { method: chosen, iterations, seed, ...matrices } satisfies CustomJobRequest)
+        : await api<Job>("jobs", { instance: instance.id, method: chosen, iterations, seed } satisfies JobRequest);
+      setIds((current) => ({ ...current, [slot]: id }));
       setView(slot);
       stage.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     } catch (e) {

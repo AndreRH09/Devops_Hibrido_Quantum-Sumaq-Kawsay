@@ -49,14 +49,12 @@ class Instance(BaseModel):
 
 class JobRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    instance: Literal["n3", "n4", "qap10", "custom"]
+    instance: InstanceId
     method: Literal["hybrid", "local_search", "lns_exact"]
     target: Literal["simulator", "ibm"] = "simulator"
     iterations: int = Field(1000, ge=1, le=3000, description="Solo se usa en los métodos LNS")
     shots: int = Field(1024, ge=128, le=4096)
     seed: int = Field(7, ge=0, le=2147483647)
-    flows: Matrix | None = Field(None, description="Solo con instance=custom: flujos entre vuelos, N×N")
-    distances: Matrix | None = Field(None, description="Solo con instance=custom: distancias entre puertas, N×N")
 
     @model_validator(mode="after")
     def ibm_limits(self):
@@ -64,16 +62,20 @@ class JobRequest(BaseModel):
             raise ValueError("El hardware solo admite instance=n3, method=hybrid y shots=1024")
         return self
 
+
+class CustomJobRequest(BaseModel):
+    """Matrices propias. Solo en simulador: el hardware admite únicamente la instancia n3 incluida."""
+    model_config = ConfigDict(extra="forbid")
+    method: Literal["hybrid", "local_search", "lns_exact"]
+    iterations: int = Field(1000, ge=1, le=3000, description="Solo se usa en los métodos LNS")
+    shots: int = Field(1024, ge=128, le=4096)
+    seed: int = Field(7, ge=0, le=2147483647)
+    flows: Matrix = Field(description="Flujos entre vuelos, N×N")
+    distances: Matrix = Field(description="Distancias entre puertas, N×N")
+
     @model_validator(mode="after")
-    def custom_matrices(self):
-        given = {"F": self.flows, "D": self.distances}
-        if self.instance != "custom":
-            if any(m is not None for m in given.values()):
-                raise ValueError("Las matrices solo se admiten con instance=custom")
-            return self
-        if any(m is None for m in given.values()):
-            raise ValueError("Faltan las matrices F y D")
-        for name, m in given.items():
+    def valid_matrices(self):
+        for name, m in (("F", self.flows), ("D", self.distances)):
             n = len(m)
             if any(len(row) != n for row in m):
                 raise ValueError(f"{name} no es cuadrada")
@@ -101,7 +103,7 @@ class Result(BaseModel):
         description="Posición = vuelo, valor = puerta. Nulo si no hubo muestras válidas.")
     cost: float | None
     gap_pct: float | None
-    optimum: float | None = Field(None, description="Óptimo de referencia del gap; por fuerza bruta en instance=custom")
+    optimum: float | None = Field(None, description="Óptimo de referencia del gap; por fuerza bruta con matrices propias")
     seconds: float
     feasible_fraction: float | None = None
     random_feasible_fraction: float | None = None
@@ -120,6 +122,10 @@ class Job(BaseModel):
     qpu_seconds: float | None = None
     provenance: Provenance
     result: Result | None = None
+
+
+class CustomJob(Job):
+    request: CustomJobRequest
 
 
 class Deployment(BaseModel):
@@ -200,9 +206,21 @@ def errors(*codes: int) -> dict:
     return {c: {"model": Error} for c in codes}
 
 
-def public(job: dict) -> Job:
-    return Job(request={k: job[k] for k in JobRequest.model_fields}, qpu_seconds=job["qpu_used_s"], **{
+def public(job: dict) -> Job | CustomJob:
+    model, request = (CustomJob, CustomJobRequest) if job["instance"] == "custom" else (Job, JobRequest)
+    return model(request={k: job[k] for k in request.model_fields}, qpu_seconds=job["qpu_used_s"], **{
         k: job[k] for k in Job.model_fields if k not in ("request", "qpu_seconds")})
+
+
+def enqueue(req: dict) -> dict:
+    backend = "StatevectorSampler (simulador)" if req["method"] == "hybrid" else "CPU (clásico)"
+    provenance = Provenance(commit=COMMIT, versions=VERSIONS, backend=backend, seed=req["seed"], shots=req["shots"])
+    try:
+        job = app.state.store.enqueue(req, provenance.model_dump())
+    except QueueFull:
+        raise HTTPException(429, "La cola está llena; reintenta en unos segundos")
+    app.state.worker.wake.set()
+    return job
 
 
 @app.get("/health", operation_id="getHealth", responses=errors(503))
@@ -226,26 +244,36 @@ def instances() -> list[Instance]:
           dependencies=[require_role("demo")],
           openapi_extra={"x-quantum": {
               "source": "src/qap/qaoa.py:qaoa_circuit", "algorithm": "QAOA / QAOA-LNS",
-              "simulator": {"qubits": {"n3": 9, "n4": 16, "qap10": 9, "custom": "N² si N ≤ 4; 9 si N ≥ 5"}, "reps": 2},
+              "simulator": {"qubits": {"n3": 9, "n4": 16, "qap10": 9}, "reps": 2},
               "ibm": {"qubits": 9, "reps": 1, "shots": 1024, "maxExecutionSeconds": 30}}})
 def create_job(req: JobRequest) -> Job:
     if req.target == "ibm":
         raise HTTPException(403, "El hardware cuántico no está autorizado")
-    backend = "StatevectorSampler (simulador)" if req.method == "hybrid" else "CPU (clásico)"
-    provenance = Provenance(commit=COMMIT, versions=VERSIONS, backend=backend, seed=req.seed, shots=req.shots)
-    try:
-        job = app.state.store.enqueue(req.model_dump(), provenance.model_dump())
-    except QueueFull:
-        raise HTTPException(429, "La cola está llena; reintenta en unos segundos")
-    app.state.worker.wake.set()
-    return public(job)
+    return public(enqueue(req.model_dump()))
 
 
 @app.get("/jobs/{job_id}", operation_id="getJob", responses=errors(401, 403, 404),
          dependencies=[require_role("demo")])
 def get_job(job_id: UUID) -> Job:
     job = app.state.store.get(str(job_id))
-    if job is None:
+    if job is None or job["instance"] == "custom":  # los de matrices propias se consultan en /custom-jobs
+        raise HTTPException(404, "El trabajo no existe")
+    return public(job)
+
+
+@app.post("/custom-jobs", operation_id="createCustomJob", status_code=202, responses=errors(401, 403, 429),
+          dependencies=[require_role("demo")],
+          description="Ejecuta sobre matrices propias en simulador. Híbrido: QAOA directo (N² qubits) si N ≤ 4 "
+                      "y QAOA-LNS (9 qubits) si N ≥ 5. El gap se mide contra el óptimo por fuerza bruta.")
+def create_custom_job(req: CustomJobRequest) -> CustomJob:
+    return public(enqueue({**req.model_dump(), "instance": "custom", "target": "simulator"}))
+
+
+@app.get("/custom-jobs/{job_id}", operation_id="getCustomJob", responses=errors(401, 403, 404),
+         dependencies=[require_role("demo")])
+def get_custom_job(job_id: UUID) -> CustomJob:
+    job = app.state.store.get(str(job_id))
+    if job is None or job["instance"] != "custom":
         raise HTTPException(404, "El trabajo no existe")
     return public(job)
 
