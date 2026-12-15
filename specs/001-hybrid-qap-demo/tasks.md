@@ -85,9 +85,9 @@ con `/health`; con `demo`, el panel se rechaza.
 - [x] T021 [P] [US2] Crear `deploy/stack.yaml` (CloudFormation): presupuesto creado antes que la instancia, EC2 `t3.small` con Amazon Linux 2023, IMDSv2 y créditos `standard`, IP elástica, grupo de seguridad con solo 80 y 443, perfil de instancia con SSM y lectura de `/qsk/*`, SNS y rol OIDC limitado a la rama `main` de este repositorio y a esta instancia
 - [x] T022 [P] [US2] Crear `deploy/compose.yaml` y `deploy/Caddyfile`: API sin puerto público, volumen de datos y HTTPS en `<ip>.sslip.io`
 - [x] T023 [US2] Crear `deploy/deploy.sh`: descarga la imagen por SHA, lee `/qsk/*`, levanta la versión, comprueba `/health` y un cálculo N=3, restaura la anterior si falla y registra `active`, `failed` o `rolled_back` en `deployments.jsonl`
-- [ ] T024 [US2] Validar `deploy/stack.yaml`, mostrar el change set y crear la pila `qsk` con `aws cloudformation deploy --profile qsk --region us-east-2`. 👤 Aprobar costo y recursos antes de crear. 📸
-- [ ] T025 [US2] Guardar `/qsk/api-secret` como `SecureString` en Parameter Store, generado sin mostrarlo, y verificar el certificado HTTPS de `sslip.io`; si falla, usar la alternativa de la sección 9 de `research.md`. 📸
-- [ ] T026 [US2] Crear `.github/workflows/deploy.yml`: tras CI verde en `main`, publica en GHCR la imagen por SHA, asume el rol por OIDC y ejecuta `deploy.sh` mediante SSM, esperando su resultado. 👤 Hacer público el paquete de GHCR una vez
+- [x] T024 [US2] Validar `deploy/stack.yaml`, mostrar el change set y crear la pila `qsk` con `aws cloudformation deploy --profile qsk --region us-east-2`. 👤 Aprobar costo y recursos antes de crear. 📸
+- [x] T025 [US2] Guardar `/qsk/api-secret` como `SecureString` en Parameter Store, generado sin mostrarlo, y verificar el certificado HTTPS de `sslip.io`; si falla, usar la alternativa de la sección 9 de `research.md`. 📸
+- [x] T026 [US2] Crear `.github/workflows/deploy.yml`: tras CI verde en `main`, publica en GHCR la imagen por SHA, asume el rol por OIDC y ejecuta `deploy.sh` mediante SSM, esperando su resultado. 👤 Hacer público el paquete de GHCR una vez
 - [ ] T027 [US2] Conectar `web/` a Vercel con variables `API_URL`, `API_SECRET`, `SESSION_SECRET` y los dos hashes. 👤 Autorizar Vercel y definir contraseñas. 📸
 - [ ] T028 [US2] Exigir los checks de `ci.yml` para integrar en `main` (protección de rama en GitHub). 👤 Aprobar. 📸
 

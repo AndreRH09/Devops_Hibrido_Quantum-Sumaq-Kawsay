@@ -30,6 +30,11 @@ Parameters:
   MonthlyBudgetUsd:
     Type: Number
     Default: 25
+  StopAt:
+    Type: String
+    Default: "2027-01-01T00:00:00"
+    AllowedPattern: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}"
+    Description: Fecha y hora de Lima en que se detiene el servidor. Al detenerlo siguen cobrando la IP y el disco.
 
 Rules:
   OnlyOhio:
@@ -182,6 +187,42 @@ Resources:
                   - "export SITE_HOST=${Host}.sslip.io"
                   - Host: !Join ["-", !Split [".", !GetAtt Ip.PublicIp]]
                 - bash deploy.sh {{ Commit }}
+
+  StopRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { aws:SourceAccount: !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: stop
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StopInstances
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}"
+
+  StopAfterDecember:
+    Type: AWS::Scheduler::Schedule
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: El proyecto termina con diciembre. Detener (no borrar) evita perder datos si se necesita después.
+        must: Para dejar de pagar IP y disco, borrar la pila. Eso es irreversible y lo decide una persona.
+    Properties:
+      Description: Detiene el servidor al terminar diciembre
+      ScheduleExpression: !Sub "at(${StopAt})"
+      ScheduleExpressionTimezone: America/Lima
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !Sub "arn:${AWS::Partition}:scheduler:::aws-sdk:ec2:stopInstances"
+        RoleArn: !GetAtt StopRole.Arn
+        Input: !Sub '{"InstanceIds":["${Instance}"]}'
 
   GitHubOidc:
     Type: AWS::IAM::OIDCProvider
