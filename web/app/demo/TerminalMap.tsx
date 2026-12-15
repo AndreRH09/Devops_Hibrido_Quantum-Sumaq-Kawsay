@@ -4,7 +4,7 @@ const COLS = 4, CELL_X = 160, CELL_Y = 132, WIDTH = 680;
 
 /** Plano fiel a los datos: la distancia entre puertas es la de esta cuadrícula (Manhattan). */
 export default function TerminalMap({ instance, assignment, running }: {
-  instance: Instance; assignment: number[] | null; running: boolean;
+  instance: Pick<Instance, "n" | "flows">; assignment: number[] | null; running: boolean;
 }) {
   const { n, flows } = instance;
   const rows = Math.ceil(n / COLS);

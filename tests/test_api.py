@@ -1,3 +1,4 @@
+import sqlite3
 import time
 import uuid
 
@@ -5,9 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
+from api.run_solver import load_instance
 from api.store import Store
 
 N3 = {"instance": "n3", "method": "hybrid"}
+M3 = [[0, 1, 2], [1, 0, 3], [2, 3, 0]]
 
 
 def wait(client, headers, job_id, seconds=60):
@@ -50,6 +53,31 @@ def test_rejects_wrong_role(client, demo, devops):
 ])
 def test_rejects_out_of_range(client, demo, bad):
     assert client.post("/jobs", json={**N3, **bad}, headers=demo).status_code == 422
+
+
+@pytest.mark.parametrize("bad", [
+    {"instance": "custom"}, {"instance": "custom", "flows": M3}, {"flows": M3, "distances": M3},
+    {"instance": "custom", "flows": [[0, 1], [1, 0]], "distances": [[0, 1], [1, 0]]},
+    {"instance": "custom", "flows": [[0] * 11] * 11, "distances": [[0] * 11] * 11},
+    {"instance": "custom", "flows": [[0, 1, 2], [1, 0, 3], [2, 3]], "distances": M3},
+    {"instance": "custom", "flows": M3, "distances": [[0] * 4] * 4},
+    {"instance": "custom", "flows": [[0, 1, 2], [9, 0, 3], [2, 3, 0]], "distances": M3},
+    {"instance": "custom", "flows": [[1, 1, 2], [1, 0, 3], [2, 3, 0]], "distances": M3},
+    {"instance": "custom", "flows": [[0, -1, 2], [-1, 0, 3], [2, 3, 0]], "distances": M3},
+    {"instance": "custom", "flows": [[0, 1001, 2], [1001, 0, 3], [2, 3, 0]], "distances": M3},
+    {"instance": "custom", "flows": M3, "distances": M3, "target": "ibm"},
+])
+def test_rejects_invalid_matrices(client, demo, bad):
+    assert client.post("/jobs", json={**N3, **bad}, headers=demo).status_code == 422
+
+
+def test_custom_matrices_run_end_to_end(client, demo):
+    qap = load_instance("n3")
+    body = {**N3, "instance": "custom", "flows": qap.F.tolist(), "distances": qap.D.tolist()}
+    job = wait(client, demo, client.post("/jobs", json=body, headers=demo).json()["id"])
+    assert (job["status"], job["result"]["cost"], job["result"]["optimum"], job["result"]["gap_pct"]) == (
+        "done", 24, 24, 0)
+    assert (job["request"]["flows"], job["request"]["distances"]) == (body["flows"], body["distances"])
 
 
 def test_hardware_is_denied_by_default(client, demo):
@@ -123,3 +151,26 @@ def test_restart_fails_interrupted_jobs(tmp_path):
     store.claim_next()
     Store(tmp_path / "qsk.db").fail_interrupted()
     assert store.get(job["id"])["status"] == "failed"
+
+
+def test_database_before_006_is_migrated(tmp_path):
+    db = sqlite3.connect(tmp_path / "qsk.db")
+    db.execute("""CREATE TABLE job (
+      id TEXT PRIMARY KEY,
+      instance TEXT NOT NULL CHECK (instance IN ('n3', 'n4', 'qap10')),
+      method TEXT NOT NULL CHECK (method IN ('hybrid', 'local_search', 'lns_exact')),
+      target TEXT NOT NULL CHECK (target IN ('simulator', 'ibm')),
+      iterations INTEGER NOT NULL, shots INTEGER NOT NULL, seed INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'done', 'failed')),
+      progress REAL, best_cost REAL, result TEXT, error TEXT, provenance TEXT NOT NULL,
+      ibm_job_id TEXT, qpu_reserved_s REAL NOT NULL DEFAULT 0, qpu_used_s REAL,
+      created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT)""")
+    db.execute("INSERT INTO job (id, instance, method, target, iterations, shots, seed, status, provenance, created_at) "
+               "VALUES ('viejo', 'n3', 'hybrid', 'simulator', 1, 128, 1, 'done', '{}', '2026-12-14T00:00:00Z')")
+    db.commit()
+    db.close()
+    store = Store(tmp_path / "qsk.db")
+    assert store.get("viejo")["status"] == "done"
+    job = store.enqueue({**N3, "instance": "custom", "target": "simulator", "iterations": 1, "shots": 128, "seed": 1,
+                         "flows": M3, "distances": M3}, {})
+    assert store.get(job["id"])["flows"] == M3

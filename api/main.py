@@ -26,6 +26,8 @@ VERSIONS = {"python": platform.python_version(),
             **{p: version(p) for p in ("qiskit", "qiskit-ibm-runtime", "numpy", "scipy")}}
 
 InstanceId = Literal["n3", "n4", "qap10"]
+Row = Annotated[list[Annotated[int, Field(ge=0, le=1000)]], Field(min_length=3, max_length=10)]
+Matrix = Annotated[list[Row], Field(min_length=3, max_length=10)]
 
 
 class Error(BaseModel):
@@ -47,17 +49,41 @@ class Instance(BaseModel):
 
 class JobRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    instance: InstanceId
+    instance: Literal["n3", "n4", "qap10", "custom"]
     method: Literal["hybrid", "local_search", "lns_exact"]
     target: Literal["simulator", "ibm"] = "simulator"
     iterations: int = Field(1000, ge=1, le=3000, description="Solo se usa en los métodos LNS")
     shots: int = Field(1024, ge=128, le=4096)
     seed: int = Field(7, ge=0, le=2147483647)
+    flows: Matrix | None = Field(None, description="Solo con instance=custom: flujos entre vuelos, N×N")
+    distances: Matrix | None = Field(None, description="Solo con instance=custom: distancias entre puertas, N×N")
 
     @model_validator(mode="after")
     def ibm_limits(self):
         if self.target == "ibm" and (self.instance, self.method, self.shots) != ("n3", "hybrid", 1024):
             raise ValueError("El hardware solo admite instance=n3, method=hybrid y shots=1024")
+        return self
+
+    @model_validator(mode="after")
+    def custom_matrices(self):
+        given = {"F": self.flows, "D": self.distances}
+        if self.instance != "custom":
+            if any(m is not None for m in given.values()):
+                raise ValueError("Las matrices solo se admiten con instance=custom")
+            return self
+        if any(m is None for m in given.values()):
+            raise ValueError("Faltan las matrices F y D")
+        for name, m in given.items():
+            n = len(m)
+            if any(len(row) != n for row in m):
+                raise ValueError(f"{name} no es cuadrada")
+            if any(m[i][i] for i in range(n)):
+                raise ValueError(f"{name} debe tener la diagonal en 0")
+            if any(m[i][j] != m[j][i] for i in range(n) for j in range(i)):
+                raise ValueError(f"{name} no es simétrica")
+        if len(self.flows) != len(self.distances):
+            raise ValueError(f"F es de {len(self.flows)}×{len(self.flows)} y D de {len(self.distances)}×"
+                             f"{len(self.distances)}: deben tener el mismo tamaño")
         return self
 
 
@@ -75,6 +101,7 @@ class Result(BaseModel):
         description="Posición = vuelo, valor = puerta. Nulo si no hubo muestras válidas.")
     cost: float | None
     gap_pct: float | None
+    optimum: float | None = Field(None, description="Óptimo de referencia del gap; por fuerza bruta en instance=custom")
     seconds: float
     feasible_fraction: float | None = None
     random_feasible_fraction: float | None = None
@@ -199,7 +226,7 @@ def instances() -> list[Instance]:
           dependencies=[require_role("demo")],
           openapi_extra={"x-quantum": {
               "source": "src/qap/qaoa.py:qaoa_circuit", "algorithm": "QAOA / QAOA-LNS",
-              "simulator": {"qubits": {"n3": 9, "n4": 16, "qap10": 9}, "reps": 2},
+              "simulator": {"qubits": {"n3": 9, "n4": 16, "qap10": 9, "custom": "N² si N ≤ 4; 9 si N ≥ 5"}, "reps": 2},
               "ibm": {"qubits": 9, "reps": 1, "shots": 1024, "maxExecutionSeconds": 30}}})
 def create_job(req: JobRequest) -> Job:
     if req.target == "ibm":

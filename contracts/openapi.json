@@ -196,7 +196,8 @@
             "qubits": {
               "n3": 9,
               "n4": 16,
-              "qap10": 9
+              "qap10": 9,
+              "custom": "N² si N ≤ 4; 9 si N ≥ 5"
             },
             "reps": 2
           },
@@ -650,7 +651,8 @@
             "enum": [
               "n3",
               "n4",
-              "qap10"
+              "qap10",
+              "custom"
             ],
             "title": "Instance"
           },
@@ -693,6 +695,54 @@
             "minimum": 0.0,
             "title": "Seed",
             "default": 7
+          },
+          "flows": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "integer",
+                    "maximum": 1000.0,
+                    "minimum": 0.0
+                  },
+                  "type": "array",
+                  "maxItems": 10,
+                  "minItems": 3
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flows",
+            "description": "Solo con instance=custom: flujos entre vuelos, N×N"
+          },
+          "distances": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "integer",
+                    "maximum": 1000.0,
+                    "minimum": 0.0
+                  },
+                  "type": "array",
+                  "maxItems": 10,
+                  "minItems": 3
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distances",
+            "description": "Solo con instance=custom: distancias entre puertas, N×N"
           }
         },
         "additionalProperties": false,
@@ -894,6 +944,18 @@
               }
             ],
             "title": "Gap Pct"
+          },
+          "optimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimum",
+            "description": "Óptimo de referencia del gap; por fuerza bruta en instance=custom"
           },
           "seconds": {
             "type": "number",

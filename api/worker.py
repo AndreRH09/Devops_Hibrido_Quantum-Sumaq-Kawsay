@@ -41,7 +41,7 @@ class Worker(threading.Thread):
                 self.store.finish(job["id"], error=error)
 
     def execute(self, job: dict) -> dict:
-        params = {k: job[k] for k in ("instance", "method", "iterations", "shots", "seed")}
+        params = {k: job[k] for k in ("instance", "method", "iterations", "shots", "seed", "flows", "distances")}
         timed_out = threading.Event()
         with subprocess.Popen([sys.executable, "-u", "-m", "api.run_solver", json.dumps(params)], cwd=ROOT,
                               stdout=subprocess.PIPE, text=True, encoding="utf-8") as proc:

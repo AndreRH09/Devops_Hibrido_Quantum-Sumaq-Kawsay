@@ -204,7 +204,7 @@ export interface components {
              * Instance
              * @enum {string}
              */
-            instance: "n3" | "n4" | "qap10";
+            instance: "n3" | "n4" | "qap10" | "custom";
             /**
              * Method
              * @enum {string}
@@ -232,6 +232,16 @@ export interface components {
              * @default 7
              */
             seed: number;
+            /**
+             * Flows
+             * @description Solo con instance=custom: flujos entre vuelos, N×N
+             */
+            flows?: number[][] | null;
+            /**
+             * Distances
+             * @description Solo con instance=custom: distancias entre puertas, N×N
+             */
+            distances?: number[][] | null;
         };
         /** OpsStatus */
         OpsStatus: {
@@ -301,6 +311,11 @@ export interface components {
             cost: number | null;
             /** Gap Pct */
             gap_pct: number | null;
+            /**
+             * Optimum
+             * @description Óptimo de referencia del gap; por fuerza bruta en instance=custom
+             */
+            optimum?: number | null;
             /** Seconds */
             seconds: number;
             /** Feasible Fraction */
