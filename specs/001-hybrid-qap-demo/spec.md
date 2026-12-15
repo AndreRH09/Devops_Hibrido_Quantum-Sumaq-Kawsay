@@ -212,6 +212,6 @@ registrado; comprobar el vencimiento, la revocación y, con consumos simulados, 
 - **Umbrales de 120 y 300 segundos:** son decisiones del proyecto, no valores de un estándar.
 - **Dependencias externas:** cuenta de nube con créditos, plan gratuito de hardware cuántico y
   servicio de alojamiento web.
-- **Fuera de alcance:** subir instancias propias, ejecutar N=4 o qap10 en hardware, mitigación de
+- **Fuera de alcance:** subir instancias propias (incorporado en [006](../006-custom-matrices/spec.md)), ejecutar N=4 o qap10 en hardware, mitigación de
   errores, aplicación móvil y alta disponibilidad.
 - **Fecha límite:** presentación el 2026-12-17, con cambios congelados al final del 2026-12-16.
