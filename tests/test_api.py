@@ -105,6 +105,18 @@ def test_shutdown_is_reported_as_restart(monkeypatch, tmp_path, demo):
     assert job["status"] == "failed" and "reinició" in job["error"]
 
 
+def test_ops_status_is_for_devops_only(client, demo, devops, monkeypatch, tmp_path):
+    history = tmp_path / "deployments.jsonl"
+    history.write_text('{"commit":"a","at":"2026-12-14T00:00:00Z","status":"active"}\n'
+                       'línea dañada\n'
+                       '{"commit":"b","at":"2026-12-15T00:00:00Z","status":"rolled_back"}\n', encoding="utf-8")
+    monkeypatch.setenv("DEPLOYMENTS", str(history))
+    assert client.get("/ops/status", headers=demo).status_code == 403
+    ops = client.get("/ops/status", headers=devops).json()
+    assert [(d["commit"], d["status"]) for d in ops["deployments"]] == [("b", "rolled_back"), ("a", "active")]
+    assert ops["qpu"]["consumed_s"] is None and (ops["qpu"]["alert_s"], ops["qpu"]["block_s"]) == (120, 300)
+
+
 def test_restart_fails_interrupted_jobs(tmp_path):
     store = Store(tmp_path / "qsk.db")
     job = store.enqueue({**N3, "target": "simulator", "iterations": 1, "shots": 128, "seed": 1}, {})

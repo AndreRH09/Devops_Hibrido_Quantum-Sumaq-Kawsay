@@ -6,7 +6,7 @@ import json
 import os
 import platform
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Literal
@@ -95,6 +95,51 @@ class Job(BaseModel):
     result: Result | None = None
 
 
+class Deployment(BaseModel):
+    commit: str
+    at: datetime
+    status: Literal["active", "failed", "rolled_back"]
+
+
+class Qpu(BaseModel):
+    consumed_s: float | None
+    reserved_s: float
+    alert_s: Literal[120] = 120
+    block_s: Literal[300] = 300
+    limit_s: float | None
+    checked_at: datetime | None
+
+
+class AlertOut(BaseModel):
+    created_at: datetime
+    threshold_s: float
+    value_s: float
+    source: Literal["live", "test"]
+
+
+class OpsStatus(BaseModel):
+    commit: str
+    checked_at: datetime
+    active_jobs: int
+    deployments: list[Deployment]
+    qpu: Qpu
+    alerts: list[AlertOut]
+
+
+def deployments(limit: int = 20) -> list[Deployment]:
+    """Historial escrito por deploy/deploy.sh; el más reciente primero."""
+    path = os.environ.get("DEPLOYMENTS")
+    if not path or not os.path.exists(path):
+        return []
+    out = []
+    for line in reversed(Path(path).read_text(encoding="utf-8").splitlines()[-limit:]):
+        try:
+            out.append(Deployment.model_validate_json(line))
+        except ValueError:
+            continue  # una línea dañada no oculta el resto
+    return out
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if not os.environ.get("API_SECRET"):
@@ -176,6 +221,19 @@ def get_job(job_id: UUID) -> Job:
     if job is None:
         raise HTTPException(404, "El trabajo no existe")
     return public(job)
+
+
+@app.get("/ops/status", operation_id="getOpsStatus", responses=errors(401, 403),
+         dependencies=[require_role("devops")],
+         description="Versión, despliegues, consumo de QPU y alertas. Requiere el rol devops.")
+def ops_status() -> OpsStatus:
+    ops = app.state.store.ops()
+    usage = ops["usage"] or {}
+    return OpsStatus(
+        commit=COMMIT, checked_at=datetime.now(timezone.utc), active_jobs=ops["active_jobs"],
+        deployments=deployments(), alerts=ops["alerts"],
+        qpu=Qpu(consumed_s=usage.get("consumed_s"), reserved_s=ops["reserved_s"], limit_s=usage.get("limit_s"),
+                checked_at=usage.get("checked_at")))
 
 
 def contract() -> str:

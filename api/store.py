@@ -109,6 +109,21 @@ class Store:
                 ("done" if result else "failed", json.dumps(result) if result else None, error, now(),
                  result is not None, result["cost"] if result else None, job_id))
 
+    def ops(self) -> dict:
+        """Lo que el panel DevOps necesita de la base, en una sola lectura."""
+        conn = self._connect()
+        try:
+            active, reserved = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(qpu_reserved_s), 0) FROM job WHERE status IN ('queued', 'running')"
+            ).fetchone()
+            usage = conn.execute("SELECT consumed_s, limit_s, checked_at FROM usage_snapshot").fetchone()
+            alerts = conn.execute("SELECT created_at, threshold_s, value_s, source FROM alert "
+                                  "ORDER BY id DESC LIMIT 20").fetchall()
+        finally:
+            conn.close()
+        return {"active_jobs": active, "reserved_s": reserved, "usage": dict(usage) if usage else None,
+                "alerts": [dict(a) for a in alerts]}
+
     def get(self, job_id: str) -> dict | None:
         conn = self._connect()
         try:

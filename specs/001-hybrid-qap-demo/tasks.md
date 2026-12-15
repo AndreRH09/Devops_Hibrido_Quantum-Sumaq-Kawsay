@@ -88,13 +88,13 @@ con `/health`; con `demo`, el panel se rechaza.
 - [x] T024 [US2] Validar `deploy/stack.yaml`, mostrar el change set y crear la pila `qsk` con `aws cloudformation deploy --profile qsk --region us-east-2`. 👤 Aprobar costo y recursos antes de crear. 📸
 - [x] T025 [US2] Guardar `/qsk/api-secret` como `SecureString` en Parameter Store, generado sin mostrarlo, y verificar el certificado HTTPS de `sslip.io`; si falla, usar la alternativa de la sección 9 de `research.md`. 📸
 - [x] T026 [US2] Crear `.github/workflows/deploy.yml`: tras CI verde en `main`, publica en GHCR la imagen por SHA, asume el rol por OIDC y ejecuta `deploy.sh` mediante SSM, esperando su resultado. 👤 Hacer público el paquete de GHCR una vez
-- [ ] T027 [US2] Conectar `web/` a Vercel con variables `API_URL`, `API_SECRET`, `SESSION_SECRET` y los dos hashes. 👤 Autorizar Vercel y definir contraseñas. 📸
-- [ ] T028 [US2] Exigir los checks de `ci.yml` para integrar en `main` (protección de rama en GitHub). 👤 Aprobar. 📸
+- [x] T027 [US2] Conectar `web/` a Vercel con variables `API_URL`, `API_SECRET`, `SESSION_SECRET` y los dos hashes. 👤 Autorizar Vercel y definir contraseñas. 📸
+- [x] T028 [US2] Exigir los checks de `ci.yml` para integrar en `main` (protección de rama en GitHub). 👤 Aprobar. 📸
 
 ### Panel
 
-- [ ] T029 [US2] Agregar `GET /ops/status` a `api/main.py` (solo `devops`) con versión, despliegues de `deployments.jsonl`, trabajos activos, QPU y alertas; regenerar `contracts/openapi.json` y cubrir `403` con rol `demo` en `tests/test_api.py`
-- [ ] T030 [US2] Implementar `web/app/devops/page.tsx` y `web/lib/github.ts` con `/design-with-taste`: versión activa, gates de la última ejecución con enlace y hora del dato, despliegues y reversiones, y salud; si GitHub no responde, mostrar el último dato con su hora
+- [x] T029 [US2] Agregar `GET /ops/status` a `api/main.py` (solo `devops`) con versión, despliegues de `deployments.jsonl`, trabajos activos, QPU y alertas; regenerar `contracts/openapi.json` y cubrir `403` con rol `demo` en `tests/test_api.py`
+- [x] T030 [US2] Implementar `web/app/devops/page.tsx` y `web/lib/github.ts` con `/design-with-taste`: versión activa, gates de la última ejecución con enlace y hora del dato, despliegues y reversiones, y salud; si GitHub no responde, mostrar el último dato con su hora
 - [ ] T031 [US2] Probar el pipeline: PR que empeora el circuito (gate rojo), corrección (verde), integración y despliegue, e imagen con `/health` roto (`rolled_back`), según la sección 4 de `quickstart.md`. 📸
 
 **Checkpoint**: un cambio llega a producción solo con gates verdes y un despliegue roto se revierte.
