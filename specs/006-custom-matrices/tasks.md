@@ -34,7 +34,7 @@
 - [x] T050 [US1] `web/app/demo/Demo.tsx`: opción "Propias", campos F y D (pegar o subir CSV), plano con esas
   matrices, recuperación al recargar y óptimo de referencia en la procedencia; `web/lib/routes.ts` abre
   `/custom-jobs` al rol `demo` y `web/lib/api.ts` muestra la causa del `422`
-- [ ] T051 [US1] Validar en la web desplegada: subir las matrices N=3 de qap10 y comparar híbrido y búsqueda local. 📸
+- [x] T051 [US1] Validar en la web desplegada: subir las matrices N=3 de qap10 y comparar híbrido y búsqueda local. 📸
 
 ## Dependencies
 
