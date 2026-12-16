@@ -36,6 +36,9 @@ test("el proxy solo abre las rutas permitidas a cada rol", () => {
   assert.equal(authorize("GET", JOB, "demo"), 200);
   assert.equal(authorize("POST", "jobs", null), 401);
   assert.equal(authorize("POST", "jobs", "devops"), 403);
+  assert.equal(authorize("POST", "custom-jobs", "demo"), 200);
+  assert.equal(authorize("GET", `custom-${JOB}`, "demo"), 200);
+  assert.equal(authorize("POST", "custom-jobs", "devops"), 403);
   for (const path of ["health", "docs", "jobs/..", `${JOB}/x`, "jobs/../ops/status"])
     assert.equal(authorize("GET", path, "demo"), 404);
 });

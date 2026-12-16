@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type Instance, type Job, type JobRequest } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError, fromCustom, type CustomJob, type CustomJobRequest, type Instance, type Job, type JobRequest }
+  from "@/lib/api";
 import Num from "./Num";
 import TerminalMap from "./TerminalMap";
 
 type Slot = "hybrid" | "classic";
 type Method = JobRequest["method"];
+type Matrices = { flows: number[][]; distances: number[][] };
 const METHODS: { id: Method; name: string; hint: string }[] = [
   { id: "hybrid", name: "Híbrido", hint: "QAOA en simulador, guiado por un bucle clásico" },
   { id: "local_search", name: "Búsqueda local", hint: "Clásico: 50 arranques por intercambios" },
@@ -15,14 +17,28 @@ const methodName = (id: Method) => METHODS.find((m) => m.id === id)!.name;
 const slotOf = (method: Method): Slot => (method === "hybrid" ? "hybrid" : "classic");
 const origin = ({ request }: Job) =>
   request.target === "ibm" ? "Hardware cuántico real" : request.method === "hybrid" ? "Simulador cuántico" : "CPU, sin circuito";
+const size = (r: Job["request"]) => r.flows?.length ?? (r.instance === "qap10" ? 10 : Number(r.instance.slice(1)));
 const detail = ({ request: r }: Job) => {
   if (r.method === "local_search") return "Búsqueda local, 50 arranques";
-  if (r.method === "hybrid" && r.instance !== "qap10") return "QAOA directo, parámetros guardados";
+  if (r.method === "hybrid" && size(r) <= 4) return "QAOA directo, parámetros guardados";
   return `${r.method === "hybrid" ? "QAOA-LNS" : "LNS exacto"}, ${r.iterations!.toLocaleString("es-PE")} iteraciones`;
 };
 const isActive = (job: Job | null) => job?.status === "queued" || job?.status === "running";
+const toCsv = (m: number[][]) => m.map((row) => row.join(",")).join("\n");
 
-function useJob(id: string | null) {
+/** CSV sin encabezados, separado por comas, punto y coma, tabuladores o espacios. La API valida el resto. */
+function parseMatrix(text: string, name: string): number[][] {
+  const rows = text.split(/\r?\n/).filter((line) => line.trim()).map((line, r) =>
+    line.trim().split(/[\s,;]+/).map((cell, c) => {
+      if (!/^\d+$/.test(cell) || +cell > 1000)
+        throw new Error(`${name}, fila ${r + 1}, columna ${c + 1}: usa enteros de 0 a 1000`);
+      return +cell;
+    }));
+  if (rows.length < 3 || rows.length > 10) throw new Error(`${name} debe tener entre 3 y 10 filas`);
+  return rows;
+}
+
+function useJob(id: string | null, custom: boolean) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -31,7 +47,7 @@ function useJob(id: string | null) {
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     (async function poll() {
       try {
-        const next = await api<Job>(`jobs/${id}`);
+        const next = custom ? fromCustom(await api<CustomJob>(`custom-jobs/${id}`)) : await api<Job>(`jobs/${id}`);
         if (stopped) return;
         setJob(next);
         setError(null);
@@ -44,7 +60,7 @@ function useJob(id: string | null) {
       }
     })();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [id]);
+  }, [id, custom]);
   return { job: job?.id === id ? job : null, error };
 }
 
@@ -54,15 +70,31 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
   const [method, setMethod] = useState<Method>("hybrid");
   const [iterations, setIterations] = useState(1000);
   const [seed, setSeed] = useState(7);
+  const [text, setText] = useState({ flows: "", distances: "" });
   const [ids, setIds] = useState<Record<Slot, string | null>>({ hybrid: initial.hybrid, classic: initial.classic });
   const [view, setView] = useState<Slot>(initial.classic && !initial.hybrid ? "classic" : "hybrid");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stage = useRef<HTMLElement>(null);
 
-  const hybrid = useJob(ids.hybrid), classic = useJob(ids.classic);
+  const custom = instanceId === "custom";
+  const hybrid = useJob(ids.hybrid, custom), classic = useJob(ids.classic, custom);
   const jobs = { hybrid, classic };
   const shown = jobs[view].job;
+  const parsed = useMemo((): Matrices | Error => {
+    try {
+      return { flows: parseMatrix(text.flows, "F"), distances: parseMatrix(text.distances, "D") };
+    } catch (e) {
+      return e as Error;
+    }
+  }, [text]);
+
+  // Al recargar, las matrices propias vuelven desde el trabajo guardado
+  const saved = (hybrid.job ?? classic.job)?.request;
+  useEffect(() => {
+    if (saved?.flows && saved.distances && !text.flows && !text.distances)
+      setText({ flows: toCsv(saved.flows), distances: toCsv(saved.distances) });
+  }, [saved, text]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -82,16 +114,21 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
   }, [instanceId, ids]);
 
   const instance = instances.find((i) => i.id === instanceId) ?? instances[0];
-  const iterates = method === "lns_exact" || (method === "hybrid" && instance?.id === "qap10");
+  const map = custom ? (parsed instanceof Error ? null : { n: parsed.flows.length, flows: parsed.flows }) : instance;
+  const iterates = method === "lns_exact" || (method === "hybrid" && (map?.n ?? 0) >= 5);
   const busy = sending || isActive(jobs[slotOf(method)].job);
 
   async function run(chosen: Method) {
+    const matrices = custom ? parsed : null;
+    if (matrices instanceof Error) return setError(matrices.message);
     const slot = slotOf(chosen);
     setSending(true);
     setError(null);
     try {
-      const job = await api<Job>("jobs", { instance: instance.id, method: chosen, iterations, seed } satisfies JobRequest);
-      setIds((current) => ({ ...current, [slot]: job.id }));
+      const { id } = matrices
+        ? await api<CustomJob>("custom-jobs", { method: chosen, iterations, seed, ...matrices } satisfies CustomJobRequest)
+        : await api<Job>("jobs", { instance: instance.id, method: chosen, iterations, seed } satisfies JobRequest);
+      setIds((current) => ({ ...current, [slot]: id }));
       setView(slot);
       stage.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     } catch (e) {
@@ -103,6 +140,12 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
 
   function chooseInstance(id: string) {
     setInstanceId(id);
+    setIds({ hybrid: null, classic: null });
+    setView("hybrid");
+  }
+
+  function editMatrix(key: keyof Matrices, value: string) {
+    setText((current) => ({ ...current, [key]: value }));
     setIds({ hybrid: null, classic: null });
     setView("hybrid");
   }
@@ -121,7 +164,25 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
               <span>{i.n}</span>
             </label>
           ))}
+          <label>
+            <input type="radio" name="instance" checked={custom} onChange={() => chooseInstance("custom")} />
+            <span>Propias</span>
+          </label>
         </fieldset>
+        <div className="reveal" data-show={custom} inert={!custom}>
+          <div className="matrices">
+            {(["flows", "distances"] as const).map((key) => (
+              <div className="field" key={key}>
+                <label htmlFor={key}>{key === "flows" ? "Flujos entre vuelos (F)" : "Distancias entre puertas (D)"}</label>
+                <textarea id={key} rows={4} spellCheck={false} value={text[key]} placeholder={"0,5,2\n5,0,3\n2,3,0"}
+                  onChange={(e) => editMatrix(key, e.target.value)} />
+                <input type="file" accept=".csv,.txt,text/csv,text/plain" aria-label={`Subir CSV de ${key === "flows" ? "F" : "D"}`}
+                  onChange={async (e) => { const file = e.target.files?.[0]; if (file) editMatrix(key, await file.text()); }} />
+              </div>
+            ))}
+            <p className="hint">CSV de N×N sin encabezados, con N entre 3 y 10: simétrica, diagonal en 0 y enteros de 0 a 1000.</p>
+          </div>
+        </div>
         <fieldset className="methods">
           <legend>Método</legend>
           {METHODS.map((m) => (
@@ -152,8 +213,10 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
 
       <section className="panel stage" aria-label="Plano de puertas" ref={stage}>
         <p className="stage-tag" data-slot={view} data-show={!!shown}>{view === "hybrid" ? "Híbrido" : "Clásico"}</p>
-        <TerminalMap key={instance.id} instance={instance} assignment={shown?.result?.assignment ?? null}
-          running={isActive(shown)} />
+        {map ? (
+          <TerminalMap key={custom ? `custom-${map.n}` : instance.id} instance={map}
+            assignment={shown?.result?.assignment ?? null} running={isActive(shown)} />
+        ) : <p className="loading">Pega o sube F y D para ver el plano</p>}
         <Status job={shown} error={jobs[view].error} />
         <p className="legend">Cada línea une dos vuelos con flujo entre sí; su grosor es el flujo.
           El costo suma flujo × distancia entre puertas.</p>
@@ -230,6 +293,8 @@ function Provenance({ job }: { job: Job }) {
     ["Versión", p.commit.slice(0, 7)],
     ["Semilla", String(p.seed)],
   ];
+  if (result?.optimum != null)
+    rows.push(["Óptimo de referencia", `${result.optimum}${request.instance === "custom" ? " (fuerza bruta)" : ""}`]);
   if (request.method === "hybrid") rows.push(["Muestras", String(p.shots)]);
   if (result?.feasible_fraction != null && result.random_feasible_fraction != null)
     rows.push(["Muestras válidas", `${percent(result.feasible_fraction)} (al azar: ${percent(result.random_feasible_fraction)})`]);

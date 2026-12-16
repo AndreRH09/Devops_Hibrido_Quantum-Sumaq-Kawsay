@@ -32,21 +32,27 @@ def random_feasible_fraction(n: int) -> float:
     return math.factorial(n) / 2 ** (n * n)
 
 
-def solve(instance: str, method: str, iterations: int, shots: int, seed: int) -> dict:
+def solve(instance: str, method: str, iterations: int, shots: int, seed: int,
+          flows: list[list[int]] | None = None, distances: list[list[int]] | None = None) -> dict:
+    import numpy as np
     from qap.classical import multistart_local_search
     from qap.hybrid import lns
-    from qap.problem import gap
+    from qap.problem import QAP, brute_force, gap
     from qap.qaoa import run_qaoa
     from qap.qubo import build_qubo
 
-    qap = load_instance(instance)
-    optimum = OPTIMA[instance]
+    if instance == "custom":  # matrices del usuario, ya validadas por la API (N <= 10)
+        qap = QAP(np.array(flows, dtype=int), np.array(distances, dtype=int), "custom")
+        optimum = brute_force(qap)[1]
+    else:
+        qap = load_instance(instance)
+        optimum = OPTIMA[instance]
     feasible = random = None
     start = time.perf_counter()
 
     if method == "local_search":
         perm = multistart_local_search(qap, starts=50, seed=seed)["perm"]
-    elif method == "hybrid" and instance != "qap10":
+    elif method == "hybrid" and qap.n <= 4:  # QAOA directo sobre N² qubits
         r = run_qaoa(build_qubo(qap.F, qap.D), qap.cost, reps=2, shots=shots, seed=seed, optimal_cost=optimum,
                      fixed_params=transfer_params())
         perm, feasible, random = r.best_perm, r.feasible_fraction, random_feasible_fraction(qap.n)
@@ -62,10 +68,15 @@ def solve(instance: str, method: str, iterations: int, shots: int, seed: int) ->
     if perm is not None and not qap.is_permutation(perm):
         raise ValueError("asignación inválida")
     cost = None if perm is None else qap.cost(perm)
+    if cost is None or (optimum == 0 and cost > 0):
+        gap_pct = None  # sin asignación, o un óptimo 0 que no admite porcentaje
+    else:
+        gap_pct = gap(cost, optimum) if optimum else 0.0
     return {
         "assignment": None if perm is None else [int(x) for x in perm],
         "cost": cost,
-        "gap_pct": None if cost is None else gap(cost, optimum),
+        "gap_pct": gap_pct,
+        "optimum": optimum,
         "seconds": seconds,
         "feasible_fraction": feasible,
         "random_feasible_fraction": random,

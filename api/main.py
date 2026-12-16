@@ -26,6 +26,8 @@ VERSIONS = {"python": platform.python_version(),
             **{p: version(p) for p in ("qiskit", "qiskit-ibm-runtime", "numpy", "scipy")}}
 
 InstanceId = Literal["n3", "n4", "qap10"]
+Row = Annotated[list[Annotated[int, Field(ge=0, le=1000)]], Field(min_length=3, max_length=10)]
+Matrix = Annotated[list[Row], Field(min_length=3, max_length=10)]
 
 
 class Error(BaseModel):
@@ -61,6 +63,32 @@ class JobRequest(BaseModel):
         return self
 
 
+class CustomJobRequest(BaseModel):
+    """Matrices propias. Solo en simulador: el hardware admite únicamente la instancia n3 incluida."""
+    model_config = ConfigDict(extra="forbid")
+    method: Literal["hybrid", "local_search", "lns_exact"]
+    iterations: int = Field(1000, ge=1, le=3000, description="Solo se usa en los métodos LNS")
+    shots: int = Field(1024, ge=128, le=4096)
+    seed: int = Field(7, ge=0, le=2147483647)
+    flows: Matrix = Field(description="Flujos entre vuelos, N×N")
+    distances: Matrix = Field(description="Distancias entre puertas, N×N")
+
+    @model_validator(mode="after")
+    def valid_matrices(self):
+        for name, m in (("F", self.flows), ("D", self.distances)):
+            n = len(m)
+            if any(len(row) != n for row in m):
+                raise ValueError(f"{name} no es cuadrada")
+            if any(m[i][i] for i in range(n)):
+                raise ValueError(f"{name} debe tener la diagonal en 0")
+            if any(m[i][j] != m[j][i] for i in range(n) for j in range(i)):
+                raise ValueError(f"{name} no es simétrica")
+        if len(self.flows) != len(self.distances):
+            raise ValueError(f"F es de {len(self.flows)}×{len(self.flows)} y D de {len(self.distances)}×"
+                             f"{len(self.distances)}: deben tener el mismo tamaño")
+        return self
+
+
 class Provenance(BaseModel):
     commit: str
     versions: dict[str, str]
@@ -75,6 +103,7 @@ class Result(BaseModel):
         description="Posición = vuelo, valor = puerta. Nulo si no hubo muestras válidas.")
     cost: float | None
     gap_pct: float | None
+    optimum: float | None = Field(None, description="Óptimo de referencia del gap; por fuerza bruta con matrices propias")
     seconds: float
     feasible_fraction: float | None = None
     random_feasible_fraction: float | None = None
@@ -93,6 +122,10 @@ class Job(BaseModel):
     qpu_seconds: float | None = None
     provenance: Provenance
     result: Result | None = None
+
+
+class CustomJob(Job):
+    request: CustomJobRequest
 
 
 class Deployment(BaseModel):
@@ -173,9 +206,21 @@ def errors(*codes: int) -> dict:
     return {c: {"model": Error} for c in codes}
 
 
-def public(job: dict) -> Job:
-    return Job(request={k: job[k] for k in JobRequest.model_fields}, qpu_seconds=job["qpu_used_s"], **{
+def public(job: dict) -> Job | CustomJob:
+    model, request = (CustomJob, CustomJobRequest) if job["instance"] == "custom" else (Job, JobRequest)
+    return model(request={k: job[k] for k in request.model_fields}, qpu_seconds=job["qpu_used_s"], **{
         k: job[k] for k in Job.model_fields if k not in ("request", "qpu_seconds")})
+
+
+def enqueue(req: dict) -> dict:
+    backend = "StatevectorSampler (simulador)" if req["method"] == "hybrid" else "CPU (clásico)"
+    provenance = Provenance(commit=COMMIT, versions=VERSIONS, backend=backend, seed=req["seed"], shots=req["shots"])
+    try:
+        job = app.state.store.enqueue(req, provenance.model_dump())
+    except QueueFull:
+        raise HTTPException(429, "La cola está llena; reintenta en unos segundos")
+    app.state.worker.wake.set()
+    return job
 
 
 @app.get("/health", operation_id="getHealth", responses=errors(503))
@@ -204,21 +249,31 @@ def instances() -> list[Instance]:
 def create_job(req: JobRequest) -> Job:
     if req.target == "ibm":
         raise HTTPException(403, "El hardware cuántico no está autorizado")
-    backend = "StatevectorSampler (simulador)" if req.method == "hybrid" else "CPU (clásico)"
-    provenance = Provenance(commit=COMMIT, versions=VERSIONS, backend=backend, seed=req.seed, shots=req.shots)
-    try:
-        job = app.state.store.enqueue(req.model_dump(), provenance.model_dump())
-    except QueueFull:
-        raise HTTPException(429, "La cola está llena; reintenta en unos segundos")
-    app.state.worker.wake.set()
-    return public(job)
+    return public(enqueue(req.model_dump()))
 
 
 @app.get("/jobs/{job_id}", operation_id="getJob", responses=errors(401, 403, 404),
          dependencies=[require_role("demo")])
 def get_job(job_id: UUID) -> Job:
     job = app.state.store.get(str(job_id))
-    if job is None:
+    if job is None or job["instance"] == "custom":  # los de matrices propias se consultan en /custom-jobs
+        raise HTTPException(404, "El trabajo no existe")
+    return public(job)
+
+
+@app.post("/custom-jobs", operation_id="createCustomJob", status_code=202, responses=errors(401, 403, 429),
+          dependencies=[require_role("demo")],
+          description="Ejecuta sobre matrices propias en simulador. Híbrido: QAOA directo (N² qubits) si N ≤ 4 "
+                      "y QAOA-LNS (9 qubits) si N ≥ 5. El gap se mide contra el óptimo por fuerza bruta.")
+def create_custom_job(req: CustomJobRequest) -> CustomJob:
+    return public(enqueue({**req.model_dump(), "instance": "custom", "target": "simulator"}))
+
+
+@app.get("/custom-jobs/{job_id}", operation_id="getCustomJob", responses=errors(401, 403, 404),
+         dependencies=[require_role("demo")])
+def get_custom_job(job_id: UUID) -> CustomJob:
+    job = app.state.store.get(str(job_id))
+    if job is None or job["instance"] != "custom":
         raise HTTPException(404, "El trabajo no existe")
     return public(job)
 

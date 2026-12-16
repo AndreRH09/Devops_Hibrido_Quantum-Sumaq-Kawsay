@@ -7,6 +7,8 @@ const ROUTES: [method: string, path: RegExp, roles: Role[]][] = [
   ["GET", /^instances$/, ["demo", "devops"]],
   ["POST", /^jobs$/, ["demo"]],
   ["GET", new RegExp(`^jobs/${UUID}$`), ["demo"]],
+  ["POST", /^custom-jobs$/, ["demo"]],
+  ["GET", new RegExp(`^custom-jobs/${UUID}$`), ["demo"]],
 ];
 
 export function authorize(method: string, path: string, role: Role | null): 200 | 401 | 403 | 404 {

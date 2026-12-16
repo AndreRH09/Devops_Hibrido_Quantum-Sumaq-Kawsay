@@ -296,6 +296,181 @@
         }
       }
     },
+    "/custom-jobs": {
+      "post": {
+        "summary": "Create Custom Job",
+        "description": "Ejecuta sobre matrices propias en simulador. Híbrido: QAOA directo (N² qubits) si N ≤ 4 y QAOA-LNS (9 qubits) si N ≥ 5. El gap se mide contra el óptimo por fuerza bruta.",
+        "operationId": "createCustomJob",
+        "security": [
+          {
+            "proxySecret": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "demo o devops. Solo es confiable junto al secreto.",
+              "default": "",
+              "title": "X-Role"
+            },
+            "description": "demo o devops. Solo es confiable junto al secreto."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomJobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/custom-jobs/{job_id}": {
+      "get": {
+        "summary": "Get Custom Job",
+        "operationId": "getCustomJob",
+        "security": [
+          {
+            "proxySecret": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "x-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "demo o devops. Solo es confiable junto al secreto.",
+              "default": "",
+              "title": "X-Role"
+            },
+            "description": "demo o devops. Solo es confiable junto al secreto."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ops/status": {
       "get": {
         "summary": "Ops Status",
@@ -399,6 +574,203 @@
           "source"
         ],
         "title": "AlertOut"
+      },
+      "CustomJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "request": {
+            "$ref": "#/components/schemas/CustomJobRequest"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "best_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Cost"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "qpu_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qpu Seconds"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Result"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "request",
+          "status",
+          "created_at",
+          "provenance"
+        ],
+        "title": "CustomJob"
+      },
+      "CustomJobRequest": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "hybrid",
+              "local_search",
+              "lns_exact"
+            ],
+            "title": "Method"
+          },
+          "iterations": {
+            "type": "integer",
+            "maximum": 3000.0,
+            "minimum": 1.0,
+            "title": "Iterations",
+            "description": "Solo se usa en los métodos LNS",
+            "default": 1000
+          },
+          "shots": {
+            "type": "integer",
+            "maximum": 4096.0,
+            "minimum": 128.0,
+            "title": "Shots",
+            "default": 1024
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "default": 7
+          },
+          "flows": {
+            "items": {
+              "items": {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              "type": "array",
+              "maxItems": 10,
+              "minItems": 3
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 3,
+            "title": "Flows",
+            "description": "Flujos entre vuelos, N×N"
+          },
+          "distances": {
+            "items": {
+              "items": {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              "type": "array",
+              "maxItems": 10,
+              "minItems": 3
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 3,
+            "title": "Distances",
+            "description": "Distancias entre puertas, N×N"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "flows",
+          "distances"
+        ],
+        "title": "CustomJobRequest",
+        "description": "Matrices propias. Solo en simulador: el hardware admite únicamente la instancia n3 incluida."
       },
       "Deployment": {
         "properties": {
@@ -894,6 +1266,18 @@
               }
             ],
             "title": "Gap Pct"
+          },
+          "optimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimum",
+            "description": "Óptimo de referencia del gap; por fuerza bruta con matrices propias"
           },
           "seconds": {
             "type": "number",

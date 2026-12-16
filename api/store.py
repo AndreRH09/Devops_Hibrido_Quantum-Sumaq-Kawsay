@@ -10,18 +10,20 @@ from pathlib import Path
 
 MAX_LOCAL_JOBS = 6  # 1 en curso + 5 en espera
 
-SCHEMA = """
+JOB_TABLE = """
 CREATE TABLE IF NOT EXISTS job (
   id TEXT PRIMARY KEY,
-  instance TEXT NOT NULL CHECK (instance IN ('n3', 'n4', 'qap10')),
+  instance TEXT NOT NULL CHECK (instance IN ('n3', 'n4', 'qap10', 'custom')),
   method TEXT NOT NULL CHECK (method IN ('hybrid', 'local_search', 'lns_exact')),
   target TEXT NOT NULL CHECK (target IN ('simulator', 'ibm')),
   iterations INTEGER NOT NULL, shots INTEGER NOT NULL, seed INTEGER NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'done', 'failed')),
   progress REAL, best_cost REAL, result TEXT, error TEXT, provenance TEXT NOT NULL,
   ibm_job_id TEXT, qpu_reserved_s REAL NOT NULL DEFAULT 0, qpu_used_s REAL,
-  created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT
-);
+  created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, flows TEXT, distances TEXT
+);"""
+
+SCHEMA = JOB_TABLE + """
 CREATE TABLE IF NOT EXISTS alert (
   id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, threshold_s REAL NOT NULL, value_s REAL NOT NULL,
   source TEXT NOT NULL CHECK (source IN ('live', 'test')), cleared_at TEXT
@@ -50,6 +52,11 @@ class Store:
         conn = self._connect()
         conn.execute("PRAGMA journal_mode = WAL")  # leer el estado no espera a las escrituras
         conn.executescript(SCHEMA)
+        if "'custom'" not in conn.execute("SELECT sql FROM sqlite_master WHERE name = 'job'").fetchone()[0]:
+            # Base anterior a 006: SQLite no cambia un CHECK, así que se reconstruye la tabla con sus trabajos
+            cols = ", ".join(r["name"] for r in conn.execute("PRAGMA table_info(job)"))
+            conn.executescript(f"BEGIN IMMEDIATE; ALTER TABLE job RENAME TO job_old; {JOB_TABLE} "
+                               f"INSERT INTO job ({cols}) SELECT {cols} FROM job_old; DROP TABLE job_old; COMMIT;")
         conn.close()
 
     def _connect(self) -> sqlite3.Connection:
@@ -82,10 +89,11 @@ class Store:
             if active >= MAX_LOCAL_JOBS:
                 raise QueueFull
             db.execute(
-                "INSERT INTO job (id, instance, method, target, iterations, shots, seed, status, provenance, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)",
+                "INSERT INTO job (id, instance, method, target, iterations, shots, seed, status, provenance, created_at, "
+                "flows, distances) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)",
                 (job_id, req["instance"], req["method"], req["target"], req["iterations"], req["shots"], req["seed"],
-                 json.dumps(provenance), now()))
+                 json.dumps(provenance), now(), *(json.dumps(req[k]) if req.get(k) else None
+                                                  for k in ("flows", "distances"))))
         return self.get(job_id)
 
     def claim_next(self) -> dict | None:
@@ -134,5 +142,6 @@ class Store:
             return None
         job = dict(row)
         job["provenance"] = json.loads(job["provenance"])
-        job["result"] = json.loads(job["result"]) if job["result"] else None
+        for key in ("result", "flows", "distances"):
+            job[key] = json.loads(job[key]) if job[key] else None
         return job
