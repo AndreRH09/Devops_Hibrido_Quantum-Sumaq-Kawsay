@@ -7,8 +7,9 @@
 > equipo **Quantum Sumaq Kawsay**: Leandro Igor Estrada Santos, Luis Esteban Vega Benitez, Rafael Fernando
 > Zaferson Ortiz y Victor Javier Aragón Lobon.
 >
-> **Todos los resultados provienen de simulaciones en Qiskit** (`Statevector` / `StatevectorSampler`), no de
-> hardware cuántico real.
+> **Todos los resultados del equipo original provienen de simulaciones en Qiskit** (`Statevector` /
+> `StatevectorSampler`). El fork agregó una ejecución en hardware real de IBM, limitada a la instancia N=3
+> (ver la tabla siguiente).
 
 ### Qué agrega este fork
 
@@ -22,7 +23,18 @@ se agrega encima:
 | CI que bloquea los pull requests si fallan las pruebas | `.github/workflows/ci.yml` |
 | Interfaz web con acceso por rol (usuario final y administrador DevOps) | `web/` |
 | Despliegue en AWS con rollback automático | `deploy/` |
+| Matrices propias de flujos y distancias (N de 3 a 10, solo en simulador) | `POST /custom-jobs`, `web/app/demo/` |
+| Ejecución en hardware IBM Quantum (N=3, 9 qubits, p=1, 1024 shots) con autorización temporal y cuota de QPU protegida | `api/hardware.py`, `scripts/06_ibm_hardware.py` |
 | Especificación (Spec Kit) | `specs/`, `.specify/` |
+
+**Ejecución en hardware real (16/12/2026).** El circuito N=3 corrió en `ibm_kingston` (trabajo
+`dch7pfgo52fc73853qkg`): el 8.2 % de las 1024 muestras fueron asignaciones válidas (frente al 1.2 % al azar) y la
+mejor tuvo costo 24, el óptimo. Consumo acumulado de QPU: 16 s de 600 s. Como referencia, el equipo original
+obtuvo 11.7 % con p=1 en simulador; la diferencia se atribuye al ruido y al enrutamiento del equipo real.
+
+**Pipeline probado.** La rama `prueba-gate-qaoa` comprobó que un circuito peor deja el gate en rojo, y la rama
+`prueba-reversion` desplegó a propósito una imagen con `/health` roto: `deploy.sh` la revirtió sola a la versión
+anterior (estado `rolled_back` en el panel DevOps, 15/12/2026).
 
 Todo lo que sigue es el README original del equipo.
 
@@ -228,7 +240,8 @@ No se conoce su óptimo: el gap se mide contra la mejor solución hallada por cu
 - **Escala del simulador.** 16 qubits ya cuestan segundos por evaluación; 25 qubits (N=5)
   requieren 512 MiB por statevector. La descomposición mantiene el circuito en 9 qubits
   independientemente de N: lo que crece es el número de subproblemas.
-- **Hardware real.** No se ejecutó en un QPU de IBM. Un circuito p=2 de 9 qubits tiene 72
+- **Hardware real.** No se ejecutó en un QPU de IBM. *(Nota del fork: después se ejecutó N=3 con p=1 en
+  `ibm_kingston`; ver "Qué agrega este fork".)* Un circuito p=2 de 9 qubits tiene 72
   puertas de dos qubits sin enrutar; en hardware heavy-hex el enrutamiento y el ruido
   reducirían la fracción factible, por lo que la reparación/aceptación clásica seguiría siendo
   necesaria.
