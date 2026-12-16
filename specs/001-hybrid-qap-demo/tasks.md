@@ -95,7 +95,7 @@ con `/health`; con `demo`, el panel se rechaza.
 
 - [x] T029 [US2] Agregar `GET /ops/status` a `api/main.py` (solo `devops`) con versión, despliegues de `deployments.jsonl`, trabajos activos, QPU y alertas; regenerar `contracts/openapi.json` y cubrir `403` con rol `demo` en `tests/test_api.py`
 - [x] T030 [US2] Implementar `web/app/devops/page.tsx` y `web/lib/github.ts` con `/design-with-taste`: versión activa, gates de la última ejecución con enlace y hora del dato, despliegues y reversiones, y salud; si GitHub no responde, mostrar el último dato con su hora
-- [ ] T031 [US2] Probar el pipeline: PR que empeora el circuito (gate rojo), corrección (verde), integración y despliegue, e imagen con `/health` roto (`rolled_back`), según la sección 4 de `quickstart.md`. 📸
+- [x] T031 [US2] Probar el pipeline: PR que empeora el circuito (gate rojo), corrección (verde), integración y despliegue, e imagen con `/health` roto (`rolled_back`), según la sección 4 de `quickstart.md`. 📸
 
 **Checkpoint**: un cambio llega a producción solo con gates verdes y un despliegue roto se revierte.
 
@@ -112,7 +112,7 @@ comprobados sin gastar QPU.
 - [x] T032 [US3] Crear `tests/test_quota.py` sin llamar a IBM: 115 → 125 s genera una sola alerta; bajar a 120 o menos permite otra; 250 consumidos y 30 reservados da `409`; un job activo da `409`; fallo de consulta da `503`; dos solicitudes simultáneas aceptan solo una; sin autorización, vencida o revocada da `403`; `demo` no puede autorizar ni revocar (`403`); `minutes` fuera de 5–120 da `422`; revocar cancela un trabajo en cola y deja terminar uno en ejecución
 - [x] T033 [US3] Implementar `api/hardware.py`: admisión en `BEGIN IMMEDIATE` (autorización vigente y `consumido + reservado + 30 <= 300`), cancelación del trabajo en cola al revocar, `SamplerV2` en modo job con N=3, p=1, 1024 shots y `max_execution_time=30`, transpilación nivel 3 con semilla fija, consulta de estado en otro hilo, reanudación por `ibm_job_id` y liberación de la reserva al cerrar
 - [x] T034 [US3] Habilitar `target=ibm` en `POST /jobs` (exige `instance=n3`, `method=hybrid` y `shots=1024`), `GET /hardware/latest` y `GET`, `POST` y `DELETE /hardware/access` (los dos últimos solo `devops`) en `api/main.py`; regenerar `contracts/openapi.json`
-- [ ] T035 [US3] Guardar `/qsk/ibm-api-key` y `/qsk/ibm-crn` como `SecureString`, comprobar `service.usage()` sin gastar QPU y después enviar **un** job real. 👤 Crear la API key, guardarla y aprobar el envío. 📸
+- [x] T035 [US3] Guardar `/qsk/ibm-api-key` y `/qsk/ibm-crn` como `SecureString`, comprobar `service.usage()` sin gastar QPU y después enviar **un** job real. 👤 Crear la API key, guardarla y aprobar el envío. 📸
 - [x] T036 [P] [US3] Agregar a `web/app/demo/page.tsx` la sección de hardware: si está autorizado y hasta cuándo, botón deshabilitado con el motivo cuando no lo está, estado en cola, equipo, segundos usados, último resultado rotulado como guardado con fecha, y fracción factible frente al 1.2 % del azar
 - [x] T037 [P] [US3] Agregar a `web/app/devops/page.tsx` el apartado "Acceso a hardware" (elegir duración, autorizar, tiempo restante y revocar con confirmación), el consumo frente a 120, 300 y 600 s y las alertas, rotulando las de prueba
 - [ ] T038 [US3] Enviar la alerta de 120 s a SNS desde `api/hardware.py`. 👤 Confirmar la suscripción de correo. *(Recortable)*
