@@ -30,9 +30,11 @@ se agrega encima:
 **Ejecución en hardware real (16/12/2026).** El circuito N=3 corrió en `ibm_kingston` (trabajo
 `dch7pfgo52fc73853qkg`): el 8.2 % de las 1024 muestras fueron asignaciones válidas (frente al 1.2 % al azar) y la
 mejor tuvo costo 24, el óptimo. Consumo acumulado de QPU: 16 s de 600 s. Como referencia, el equipo original
-obtuvo 11.7 % con p=1 en simulador; la diferencia se atribuye al ruido y al enrutamiento del equipo real.
+obtuvo 11.7 % con p=1 en simulador (4096 shots y parámetros propios), así que las cifras no son directamente
+comparables; el ruido y el enrutamiento del equipo real son la explicación más probable de la diferencia.
 
-**Pipeline probado.** La rama `prueba-gate-qaoa` comprobó que un circuito peor deja el gate en rojo, y la rama
+**Pipeline probado.** En la rama `prueba-gate-qaoa` (PR #6, sin integrar a propósito), un circuito podado al 50 %
+dejó el gate en rojo y la poda moderada volvió a verde. La rama
 `prueba-reversion` desplegó a propósito una imagen con `/health` roto: `deploy.sh` la revirtió sola a la versión
 anterior (estado `rolled_back` en el panel DevOps, 15/12/2026).
 
