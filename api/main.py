@@ -17,8 +17,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import ROOT
+from .hardware import Hardware, UsageUnavailable
 from .run_solver import OPTIMA, load_instance
-from .store import QueueFull, Store
+from .store import NotAuthorized, QueueFull, Rejected, Store
 from .worker import Worker
 
 COMMIT = os.environ.get("GIT_SHA", "dev")
@@ -128,6 +129,18 @@ class CustomJob(Job):
     request: CustomJobRequest
 
 
+class HardwareAccessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    minutes: int = Field(30, ge=5, le=120)
+
+
+class HardwareAccess(BaseModel):
+    active: bool
+    granted_at: datetime | None
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+
 class Deployment(BaseModel):
     commit: str
     at: datetime
@@ -181,7 +194,10 @@ async def lifespan(app: FastAPI):
     app.state.store.fail_interrupted()
     app.state.worker = Worker(app.state.store)
     app.state.worker.start()
+    app.state.hardware = Hardware(app.state.store)  # retoma por ibm_job_id lo que quedó en IBM
+    app.state.hardware.start()
     yield
+    app.state.hardware.stop()
     app.state.worker.stop()
 
 
@@ -223,6 +239,27 @@ def enqueue(req: dict) -> dict:
     return job
 
 
+NO_GRANT = "El hardware cuántico no está autorizado; pide al administrador que lo habilite"
+
+
+def submit_hardware(req: dict) -> dict:
+    if not app.state.store.access()["active"]:
+        raise HTTPException(403, NO_GRANT)
+    try:
+        consumed = app.state.hardware.refresh_usage()
+        provenance = Provenance(commit=COMMIT, versions=VERSIONS, backend="IBM Quantum (sin asignar)",
+                                seed=req["seed"], shots=req["shots"])
+        job = app.state.store.admit(req, provenance.model_dump(), consumed)
+    except UsageUnavailable as exc:
+        raise HTTPException(503, str(exc))
+    except NotAuthorized:
+        raise HTTPException(403, NO_GRANT)
+    except Rejected as exc:
+        raise HTTPException(409, str(exc))
+    app.state.hardware.wake.set()
+    return job
+
+
 @app.get("/health", operation_id="getHealth", responses=errors(503))
 def health() -> Health:
     if not app.state.worker.is_alive():
@@ -240,7 +277,7 @@ def instances() -> list[Instance]:
     return out
 
 
-@app.post("/jobs", operation_id="createJob", status_code=202, responses=errors(401, 403, 429),
+@app.post("/jobs", operation_id="createJob", status_code=202, responses=errors(401, 403, 409, 429, 503),
           dependencies=[require_role("demo")],
           openapi_extra={"x-quantum": {
               "source": "src/qap/qaoa.py:qaoa_circuit", "algorithm": "QAOA / QAOA-LNS",
@@ -248,7 +285,7 @@ def instances() -> list[Instance]:
               "ibm": {"qubits": 9, "reps": 1, "shots": 1024, "maxExecutionSeconds": 30}}})
 def create_job(req: JobRequest) -> Job:
     if req.target == "ibm":
-        raise HTTPException(403, "El hardware cuántico no está autorizado")
+        return public(submit_hardware(req.model_dump()))
     return public(enqueue(req.model_dump()))
 
 
@@ -276,6 +313,35 @@ def get_custom_job(job_id: UUID) -> CustomJob:
     if job is None or job["instance"] != "custom":
         raise HTTPException(404, "El trabajo no existe")
     return public(job)
+
+
+@app.get("/hardware/latest", operation_id="getLatestHardwareResult", responses=errors(401, 403, 404),
+         dependencies=[require_role("demo")])
+def latest_hardware() -> Job:
+    job = app.state.store.latest_hardware()
+    if job is None:
+        raise HTTPException(404, "Todavía no hay resultados de hardware")
+    return public(job)
+
+
+@app.get("/hardware/access", operation_id="getHardwareAccess", responses=errors(401, 403),
+         dependencies=[require_role("demo", "devops")])
+def get_access() -> HardwareAccess:
+    return HardwareAccess(**app.state.store.access())
+
+
+@app.post("/hardware/access", operation_id="grantHardwareAccess", responses=errors(401, 403),
+          dependencies=[require_role("devops")])
+def grant_access(req: HardwareAccessRequest) -> HardwareAccess:
+    return HardwareAccess(**app.state.store.grant(req.minutes))
+
+
+@app.delete("/hardware/access", operation_id="revokeHardwareAccess", responses=errors(401, 403),
+            dependencies=[require_role("devops")])
+def revoke_access() -> HardwareAccess:
+    access = app.state.store.revoke()
+    app.state.hardware.wake.set()
+    return HardwareAccess(**access)
 
 
 @app.get("/ops/status", operation_id="getOpsStatus", responses=errors(401, 403),

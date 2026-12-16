@@ -53,6 +53,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: $TEST tests/test_api.py
 
+      - name: Gate de la cuota de QPU (autorización, límites y alerta)
+        if: ${{ !cancelled() }}
+        run: $TEST tests/test_quota.py
+
       - name: Gate del contrato (sin diferencias con la API)
         if: ${{ !cancelled() }}
         run: $TEST tests/test_contract.py

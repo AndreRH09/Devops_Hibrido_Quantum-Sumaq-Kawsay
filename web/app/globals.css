@@ -143,6 +143,15 @@ details[open] > :not(summary) { animation: rise 300ms var(--in); margin-top: 0.3
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
 }
 
+/* Hardware */
+.hardware, .access .field { grid-column: 1 / -1; }
+.access { display: grid; gap: 0.75rem; }
+.access .big { font-size: 1.625rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.access .big small { font-size: 0.9375rem; font-weight: 400; color: var(--ink-2); }
+.access select { min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #8b929b; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
+.access .actions { display: flex; gap: 0.75rem; }
+.access button:disabled { cursor: not-allowed; }
+
 /* Crédito del fork: visible en todas las vistas, también en el ingreso */
 .credit { position: sticky; bottom: 0; padding: 0.5rem 1rem; background: var(--panel); border-top: 1px solid var(--line); font-size: 0.8125rem; color: var(--ink-2); text-align: center; text-wrap: balance; }
 .credit a { color: inherit; font-weight: 700; }

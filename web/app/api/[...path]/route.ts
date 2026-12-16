@@ -38,4 +38,4 @@ async function handler(request: Request, { params }: { params: Promise<{ path: s
   }
 }
 
-export { handler as GET, handler as POST };
+export { handler as GET, handler as POST, handler as DELETE };

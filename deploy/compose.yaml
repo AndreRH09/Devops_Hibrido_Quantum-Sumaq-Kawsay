@@ -14,6 +14,8 @@ services:
     environment:
       API_SECRET: ${API_SECRET:?}
       DEPLOYMENTS: /state/deployments.jsonl
+      IBM_QUANTUM_API_KEY: ${IBM_QUANTUM_API_KEY:-}
+      IBM_QUANTUM_CRN: ${IBM_QUANTUM_CRN:-}
     cap_drop: [ALL]
     mem_limit: 1500m
     volumes:
