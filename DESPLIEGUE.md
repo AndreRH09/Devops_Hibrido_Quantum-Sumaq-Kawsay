@@ -109,13 +109,13 @@ aws cloudformation deploy --template-file deploy/stack.yaml --stack-name qsk \
 aws cloudformation describe-stacks --stack-name qsk --query 'Stacks[0].Outputs'
 ```
 
-Confirma la suscripción en el correo que envía SNS. Si tu cuenta ya tiene un proveedor OIDC de
+Si tu cuenta ya tiene un proveedor OIDC de
 GitHub (`token.actions.githubusercontent.com`), el stack fallará al crearlo: borra el recurso
 `GitHubOidc` de la plantilla y referencia el existente en la confianza de `DeployRole`.
 
 El stack crea: instancia t3.small con Docker (IMDSv2, disco cifrado, solo puertos 80/443), IP
 elástica, el documento SSM que despliega, el rol que GitHub asume por OIDC (sin llaves guardadas),
-presupuesto, tema SNS de alertas y la parada programada. Caddy obtiene el certificado HTTPS para
+presupuesto con alertas por correo y la parada programada (`StopAt`, por defecto el 2026-12-25 a las 00:00 de Lima; cámbiala para tu caso). Caddy obtiene el certificado HTTPS para
 `<ip-con-guiones>.sslip.io`.
 
 ### 3.4 GitHub

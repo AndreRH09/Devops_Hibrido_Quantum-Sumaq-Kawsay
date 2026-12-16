@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Quantum Sumaq Kawsay: una instancia EC2 con la API y HTTPS, despliegue desde GitHub Actions
-  sin claves permanentes, alertas y presupuesto. Solo us-east-2.
+  sin claves permanentes, presupuesto con alertas y apagado programado. Solo us-east-2.
 
 Metadata:
   AWSToolsMetrics:
@@ -32,7 +32,7 @@ Parameters:
     Default: 25
   StopAt:
     Type: String
-    Default: "2027-01-01T00:00:00"
+    Default: "2026-12-25T00:00:00"
     AllowedPattern: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}"
     Description: Fecha y hora de Lima en que se detiene el servidor. Al detenerlo siguen cobrando la IP y el disco.
 
@@ -60,18 +60,6 @@ Resources:
           Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
         - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
           Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
-
-  AlertTopic:
-    Type: AWS::SNS::Topic
-    Properties:
-      DisplayName: Sumaq Kawsay
-
-  AlertSubscription:
-    Type: AWS::SNS::Subscription
-    Properties:
-      TopicArn: !Ref AlertTopic
-      Protocol: email
-      Endpoint: !Ref AlertEmail
 
   SecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -105,7 +93,6 @@ Resources:
               - Effect: Deny
                 Action: ["ssm:GetParameter", "ssm:GetParameters"]
                 NotResource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/qsk/*"
-              - { Effect: Allow, Action: sns:Publish, Resource: !Ref AlertTopic }
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
@@ -212,10 +199,10 @@ Resources:
     Type: AWS::Scheduler::Schedule
     Metadata:
       com.aws.cloudformation.Context:
-        why: El proyecto termina con diciembre. Detener (no borrar) evita perder datos si se necesita después.
+        why: Tras la presentación queda sin uso; desde el 25 de diciembre no corre ni IBM ni el simulador. Detener (no borrar) evita perder datos si se necesita después.
         must: Para dejar de pagar IP y disco, borrar la pila. Eso es irreversible y lo decide una persona.
     Properties:
-      Description: Detiene el servidor al terminar diciembre
+      Description: Detiene el servidor el 25 de diciembre
       ScheduleExpression: !Sub "at(${StopAt})"
       ScheduleExpressionTimezone: America/Lima
       FlexibleTimeWindow: { Mode: "OFF" }
@@ -261,7 +248,6 @@ Outputs:
   InstanceId: { Value: !Ref Instance }
   DeployDocument: { Value: !Ref DeployDocument }
   DeployRoleArn: { Value: !GetAtt DeployRole.Arn }
-  AlertTopicArn: { Value: !Ref AlertTopic }
   ApiUrl:
     Value: !Sub
       - "https://${Host}.sslip.io"

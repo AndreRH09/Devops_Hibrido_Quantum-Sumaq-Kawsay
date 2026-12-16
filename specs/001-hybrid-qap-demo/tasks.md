@@ -115,7 +115,7 @@ comprobados sin gastar QPU.
 - [x] T035 [US3] Guardar `/qsk/ibm-api-key` y `/qsk/ibm-crn` como `SecureString`, comprobar `service.usage()` sin gastar QPU y después enviar **un** job real. 👤 Crear la API key, guardarla y aprobar el envío. 📸
 - [x] T036 [P] [US3] Agregar a `web/app/demo/page.tsx` la sección de hardware: si está autorizado y hasta cuándo, botón deshabilitado con el motivo cuando no lo está, estado en cola, equipo, segundos usados, último resultado rotulado como guardado con fecha, y fracción factible frente al 1.2 % del azar
 - [x] T037 [P] [US3] Agregar a `web/app/devops/page.tsx` el apartado "Acceso a hardware" (elegir duración, autorizar, tiempo restante y revocar con confirmación), el consumo frente a 120, 300 y 600 s y las alertas, rotulando las de prueba
-- [ ] T038 [US3] Enviar la alerta de 120 s a SNS desde `api/hardware.py`. 👤 Confirmar la suscripción de correo. *(Recortable)*
+- [x] T038 [US3] ~~Enviar la alerta de 120 s a SNS desde `api/hardware.py`. 👤 Confirmar la suscripción de correo. *(Recortable)*~~ Recortada: la alerta queda en el panel DevOps y el tema SNS se quitó del stack.
 
 **Checkpoint**: el hardware funciona con cuota protegida y la demo principal no depende de él.
 
