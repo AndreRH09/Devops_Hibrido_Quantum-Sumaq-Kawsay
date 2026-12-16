@@ -26,6 +26,7 @@ se agrega encima:
 | Matrices propias de flujos y distancias (N de 3 a 10, solo en simulador) | `POST /custom-jobs`, `web/app/demo/` |
 | Ejecución en hardware IBM Quantum (N=3, 9 qubits, p=1, 1024 shots) con autorización temporal y cuota de QPU protegida | `api/hardware.py`, `scripts/06_ibm_hardware.py` |
 | Especificación (Spec Kit) | `specs/`, `.specify/` |
+| Guía para levantarlo con tus propias cuentas (local, IBM Quantum, AWS, Vercel) | [`DESPLIEGUE.md`](DESPLIEGUE.md), `.env.example`, `web/.env.example` |
 
 **Ejecución en hardware real (16/12/2026).** El circuito N=3 corrió en `ibm_kingston` (trabajo
 `dch7pfgo52fc73853qkg`): el 8.2 % de las 1024 muestras fueron asignaciones válidas (frente al 1.2 % al azar) y la
