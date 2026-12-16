@@ -20,7 +20,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           Fork de{" "}
           <a href="https://github.com/LeandroES/Quantum-Sumaq-Kawsay">Quantum Sumaq Kawsay</a>{" "}
           (MIT), de Leandro Igor Estrada Santos, Luis Esteban Vega Benitez, Rafael Fernando Zaferson Ortiz y
-          Victor Javier Aragón Lobon. Los resultados provienen de simulaciones en Qiskit, no de hardware cuántico real.
+          Victor Javier Aragón Lobon. Los resultados del equipo original provienen de simulaciones en Qiskit; la demo indica si cada ejecución fue en simulador o en hardware real.
         </footer>
       </body>
     </html>

@@ -20,8 +20,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`/api/${path}`, body ? { method: "POST", body: JSON.stringify(body) } : undefined)
+export type HardwareAccess = S["HardwareAccess"];
+
+export async function api<T>(path: string, body?: unknown, method = body ? "POST" : "GET"): Promise<T> {
+  const response = await fetch(`/api/${path}`, { method, body: body ? JSON.stringify(body) : undefined })
     .catch(() => { throw new ApiError(0, "Sin conexión. Reintentando…"); });
   if (response.status === 401) location.assign("/login");
   const data = await response.json().catch(() => null);

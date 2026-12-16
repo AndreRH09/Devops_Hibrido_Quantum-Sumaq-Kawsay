@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, fromCustom, type CustomJob, type CustomJobRequest, type Instance, type Job, type JobRequest }
   from "@/lib/api";
+import Hardware from "./Hardware";
 import Num from "./Num";
 import TerminalMap from "./TerminalMap";
 
@@ -227,6 +228,7 @@ export default function Demo(initial: { instance: string | null; hybrid: string 
           action={() => run("hybrid")} actionLabel="Ejecutar híbrido" disabled={sending} />
         <Outcome slot="classic" title="Clásico" job={classic.job} selected={view === "classic"} onSelect={setView}
           action={() => run("local_search")} actionLabel="Comparar con búsqueda local" disabled={sending} />
+        <Hardware />
         <p className="note">Esta demo no muestra ventaja cuántica. Cada subproblema del híbrido tiene solo 6 soluciones
           y un método clásico las revisa en menos tiempo. Lo que se muestra es el proceso híbrido completo.</p>
       </section>

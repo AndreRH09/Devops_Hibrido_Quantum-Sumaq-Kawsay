@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { commitUrl, latestPipeline } from "@/lib/github";
 import { opsStatus } from "@/lib/server-api";
 import Header from "../Header";
+import Access from "./Access";
 import Refresh from "./Refresh";
 
 const time = (iso: string) =>
@@ -70,6 +71,8 @@ export default async function DevOps() {
           ) : <p className="empty">Aún no hay despliegues registrados.</p>}
         </section>
 
+        <Access />
+
         <section className="panel quota" aria-labelledby="quota-title">
           <h2 id="quota-title">Consumo de QPU</h2>
           <p className="big">{consumed === null ? "Sin consulta" : `${consumed} s`}<small> de {QUOTA} s en 28 días</small></p>
@@ -87,7 +90,7 @@ export default async function DevOps() {
                   {a.source === "test" && <span className="tag">prueba</span>}</li>
               ))}
             </ul>
-          ) : <p className="empty">Sin alertas. El hardware se habilita con la autorización temporal.</p>}
+          ) : <p className="empty">Sin alertas. El simulador no consume cuota.</p>}
         </section>
       </main>
     </>

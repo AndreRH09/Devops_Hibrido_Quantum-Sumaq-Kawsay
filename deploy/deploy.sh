@@ -12,7 +12,11 @@ exec 9>state/lock
 flock -n 9 || { echo "ya hay un despliegue en curso" >&2; exit 3; }
 
 : "${API_SECRET:=$(aws ssm get-parameter --name /qsk/api-secret --with-decryption --query Parameter.Value --output text)}"
-export API_SECRET SITE_HOST IMAGE
+# Opcionales: sin ellos el hardware queda bloqueado y el resto funciona igual
+optional() { aws ssm get-parameter --name "$1" --with-decryption --query Parameter.Value --output text 2>/dev/null || true; }
+: "${IBM_QUANTUM_API_KEY:=$(optional /qsk/ibm-api-key)}"
+: "${IBM_QUANTUM_CRN:=$(optional /qsk/ibm-crn)}"
+export API_SECRET SITE_HOST IMAGE IBM_QUANTUM_API_KEY IBM_QUANTUM_CRN
 previous=$(cat state/current 2>/dev/null || true)
 
 record() {
