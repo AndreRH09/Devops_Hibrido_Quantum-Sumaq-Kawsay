@@ -225,6 +225,7 @@ def enqueue(req: dict) -> dict:
 
 @app.get("/health", operation_id="getHealth", responses=errors(503))
 def health() -> Health:
+    raise HTTPException(503, "Prueba de reversión (T031): /health roto a propósito")
     if not app.state.worker.is_alive():
         raise HTTPException(503, "La cola local está detenida")
     return Health(commit=COMMIT)
